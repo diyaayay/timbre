@@ -10,6 +10,7 @@ import {
 import { audioUrl, uploadRecording, type Recording } from '../lib/api'
 import { wasmReady } from '../lib/wasm'
 import { Button } from './Button'
+import { Waveform } from './Waveform'
 
 type Props = {
   recording: Recording
@@ -18,7 +19,7 @@ type Props = {
 }
 
 type Source = { samples: Float32Array; sampleRate: number }
-type Processed = { wav: Uint8Array; url: string }
+type Processed = { samples: Float32Array; wav: Uint8Array; url: string }
 
 /**
  * Process a saved clip in the browser. Fetches the WAV from the API, decodes
@@ -85,7 +86,7 @@ export function EffectsPanel({ recording, onSaved, onClose }: Props) {
       const out = applyEffects(kit, source.samples, source.sampleRate, settings)
       const wav = kit.encode_wav(out, source.sampleRate)
       const url = URL.createObjectURL(new Blob([wav as BlobPart], { type: 'audio/wav' }))
-      setProcessed({ wav, url })
+      setProcessed({ samples: out, wav, url })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -217,8 +218,18 @@ export function EffectsPanel({ recording, onSaved, onClose }: Props) {
       {error && <p className="mt-3 text-sm text-red-500">{error}</p>}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <Player label="Original" src={audioUrl(recording.id)} />
-        <Player label="Processed" src={processed?.url ?? null} />
+        <div>
+          {source && <Waveform samples={source.samples} height={48} label="original waveform" />}
+          <Player label="Original" src={audioUrl(recording.id)} />
+        </div>
+        <div>
+          {processed ? (
+            <Waveform samples={processed.samples} height={48} label="processed waveform" />
+          ) : (
+            <div className="h-12 rounded-md bg-canvas-soft" aria-hidden />
+          )}
+          <Player label="Processed" src={processed?.url ?? null} />
+        </div>
       </div>
     </div>
   )
@@ -226,7 +237,7 @@ export function EffectsPanel({ recording, onSaved, onClose }: Props) {
 
 function Player({ label, src }: { label: string; src: string | null }) {
   return (
-    <div>
+    <div className="mt-2">
       <div className="mb-1 text-xs text-mute">{label}</div>
       {src ? (
         <audio controls src={src} className="w-full" />

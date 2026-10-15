@@ -5,6 +5,7 @@ import { wasmReady } from '../lib/wasm'
 import { formatDuration } from '../lib/format'
 import { Button } from './Button'
 import { Meter } from './Meter'
+import { Waveform } from './Waveform'
 
 type Props = { onSaved: (recording: Recording) => void }
 
@@ -88,6 +89,9 @@ export function Recorder({ onSaved }: Props) {
           New take · {formatDuration((take.samples.length / take.sampleRate) * 1000)}
         </h2>
         {notice && <p className="mb-3 text-sm text-mute">{notice}</p>}
+        <div className="mb-3">
+          <Waveform samples={take.samples} label="waveform of the new take" />
+        </div>
         {preview && <audio controls src={preview} className="mb-4 w-full" />}
         <input
           value={title}
