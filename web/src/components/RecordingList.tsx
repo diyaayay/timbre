@@ -1,15 +1,19 @@
 import { useState } from 'react'
 import { audioUrl, deleteRecording, type Recording } from '../lib/api'
 import { formatBytes, formatDate, formatDuration } from '../lib/format'
+import { EffectsPanel } from './EffectsPanel'
 
 type Props = {
   recordings: Recording[]
   loading: boolean
   onDeleted: (id: number) => void
+  onSaved: (recording: Recording) => void
 }
 
-export function RecordingList({ recordings, loading, onDeleted }: Props) {
+export function RecordingList({ recordings, loading, onDeleted, onSaved }: Props) {
   const [error, setError] = useState<string | null>(null)
+  // At most one effects panel open at a time; it holds a decoded clip.
+  const [openId, setOpenId] = useState<number | null>(null)
 
   if (loading) return <p className="text-sm text-mute">Loading…</p>
   if (recordings.length === 0) return <p className="text-sm text-mute">No recordings yet.</p>
@@ -18,6 +22,7 @@ export function RecordingList({ recordings, loading, onDeleted }: Props) {
     setError(null)
     try {
       await deleteRecording(id)
+      if (openId === id) setOpenId(null)
       onDeleted(id)
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -41,6 +46,13 @@ export function RecordingList({ recordings, loading, onDeleted }: Props) {
               {/* The API serves bytes with a WAV content type, so the browser's own player works. */}
               <audio controls preload="metadata" src={audioUrl(r.id)} className="w-full" />
               <button
+                onClick={() => setOpenId(openId === r.id ? null : r.id)}
+                className={`shrink-0 text-xs hover:text-ink ${openId === r.id ? 'text-ink' : 'text-mute'}`}
+                aria-expanded={openId === r.id}
+              >
+                Effects
+              </button>
+              <button
                 onClick={() => remove(r.id)}
                 className="shrink-0 text-xs text-mute hover:text-red-500"
                 aria-label={`Delete ${r.title}`}
@@ -48,6 +60,9 @@ export function RecordingList({ recordings, loading, onDeleted }: Props) {
                 Delete
               </button>
             </div>
+            {openId === r.id && (
+              <EffectsPanel recording={r} onSaved={onSaved} onClose={() => setOpenId(null)} />
+            )}
           </li>
         ))}
       </ul>

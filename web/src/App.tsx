@@ -55,6 +55,7 @@ export default function App() {
             recordings={recordings}
             loading={loading}
             onDeleted={(id) => setRecordings((list) => list.filter((r) => r.id !== id))}
+            onSaved={(r) => setRecordings((list) => [r, ...list])}
           />
         </section>
       </main>
