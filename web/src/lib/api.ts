@@ -1,6 +1,8 @@
 // Thin client for the Phoenix JSON API. Same origin in dev through the Vite
 // proxy and in prod because Phoenix serves the built app.
 
+export type TranscriptionStatus = 'pending' | 'done' | 'failed' | null
+
 export type Recording = {
   id: number
   title: string
@@ -9,6 +11,11 @@ export type Recording = {
   duration_ms: number
   byte_size: number
   inserted_at: string
+  transcript: string | null
+  summary: string | null
+  ai_title: string | null
+  transcription_status: TranscriptionStatus
+  transcription_error: string | null
 }
 
 type Envelope<T> = { data: T }
@@ -31,6 +38,19 @@ export async function uploadRecording(wav: Uint8Array, title: string): Promise<R
   body.append('file', new Blob([wav as BlobPart], { type: 'audio/wav' }), 'recording.wav')
 
   const res = await fetch('/api/recordings', { method: 'POST', body })
+  await assertOk(res)
+  return ((await res.json()) as Envelope<Recording>).data
+}
+
+export async function getRecording(id: number): Promise<Recording> {
+  const res = await fetch(`/api/recordings/${id}`)
+  await assertOk(res)
+  return ((await res.json()) as Envelope<Recording>).data
+}
+
+// Starts the job; the server answers 202 with the recording marked pending.
+export async function transcribeRecording(id: number): Promise<Recording> {
+  const res = await fetch(`/api/recordings/${id}/transcribe`, { method: 'POST' })
   await assertOk(res)
   return ((await res.json()) as Envelope<Recording>).data
 }

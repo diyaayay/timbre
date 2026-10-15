@@ -2,15 +2,25 @@ import { useState } from 'react'
 import { audioUrl, deleteRecording, type Recording } from '../lib/api'
 import { formatBytes, formatDate, formatDuration } from '../lib/format'
 import { EffectsPanel } from './EffectsPanel'
+import { Transcription } from './Transcription'
 
 type Props = {
   recordings: Recording[]
   loading: boolean
+  canTranscribe: boolean
   onDeleted: (id: number) => void
   onSaved: (recording: Recording) => void
+  onUpdated: (recording: Recording) => void
 }
 
-export function RecordingList({ recordings, loading, onDeleted, onSaved }: Props) {
+export function RecordingList({
+  recordings,
+  loading,
+  canTranscribe,
+  onDeleted,
+  onSaved,
+  onUpdated,
+}: Props) {
   const [error, setError] = useState<string | null>(null)
   // At most one effects panel open at a time; it holds a decoded clip.
   const [openId, setOpenId] = useState<number | null>(null)
@@ -60,6 +70,7 @@ export function RecordingList({ recordings, loading, onDeleted, onSaved }: Props
                 Delete
               </button>
             </div>
+            <Transcription recording={r} enabled={canTranscribe} onUpdated={onUpdated} />
             {openId === r.id && (
               <EffectsPanel recording={r} onSaved={onSaved} onClose={() => setOpenId(null)} />
             )}

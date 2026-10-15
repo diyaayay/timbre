@@ -12,6 +12,7 @@ export default function App() {
   const sessionSlug = sessionSlugFrom(usePath())
   const [wasmOk, setWasmOk] = useState(false)
   const [apiOk, setApiOk] = useState(false)
+  const [canTranscribe, setCanTranscribe] = useState(false)
   const [recordings, setRecordings] = useState<Recording[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -19,7 +20,11 @@ export default function App() {
   useEffect(() => {
     wasmReady.then(() => setWasmOk(true)).catch(() => setWasmOk(false))
     fetch('/healthz')
-      .then((r) => setApiOk(r.ok))
+      .then(async (r) => {
+        setApiOk(r.ok)
+        const body = (await r.json()) as { transcription?: boolean }
+        setCanTranscribe(body.transcription === true)
+      })
       .catch(() => setApiOk(false))
   }, [])
 
@@ -33,6 +38,11 @@ export default function App() {
       setLoading(false)
     }
   }, [])
+
+  const replaceRecording = useCallback(
+    (fresh: Recording) => setRecordings((list) => list.map((r) => (r.id === fresh.id ? fresh : r))),
+    [],
+  )
 
   // Reload the list whenever the home page is shown, including coming back
   // from a session whose mix is now the newest recording.
@@ -83,6 +93,8 @@ export default function App() {
               loading={loading}
               onDeleted={(id) => setRecordings((list) => list.filter((r) => r.id !== id))}
               onSaved={(r) => setRecordings((list) => [r, ...list])}
+              canTranscribe={canTranscribe}
+              onUpdated={replaceRecording}
             />
           </section>
         )}
