@@ -92,10 +92,23 @@ defmodule Timbre.RecordingsTest do
       assert id1 == first.id and id2 == second.id
 
       [row | _] = Recordings.list_recordings()
+      # Everything the UI needs, never the audio bytes.
       refute Map.has_key?(row, :data)
 
-      assert Map.keys(row) |> Enum.sort() ==
-               [:byte_size, :duration_ms, :id, :inserted_at, :mime_type, :sample_rate, :title]
+      assert Map.keys(row) |> Enum.sort() == [
+               :ai_title,
+               :byte_size,
+               :duration_ms,
+               :id,
+               :inserted_at,
+               :mime_type,
+               :sample_rate,
+               :summary,
+               :title,
+               :transcript,
+               :transcription_error,
+               :transcription_status
+             ]
     end
 
     test "is empty when nothing is saved" do

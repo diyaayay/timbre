@@ -18,7 +18,12 @@ defmodule TimbreWeb.RecordingJSON do
       sample_rate: recording.sample_rate,
       duration_ms: recording.duration_ms,
       byte_size: recording.byte_size,
-      inserted_at: recording.inserted_at
+      inserted_at: recording.inserted_at,
+      transcript: recording.transcript,
+      summary: recording.summary,
+      ai_title: recording.ai_title,
+      transcription_status: recording.transcription_status,
+      transcription_error: recording.transcription_error
     }
   end
 end

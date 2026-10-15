@@ -16,6 +16,8 @@ defmodule Timbre.Application do
       # Live sessions: one Server per open room, looked up by slug.
       {Registry, keys: :unique, name: Timbre.Sessions.Registry},
       {DynamicSupervisor, name: Timbre.Sessions.Supervisor, strategy: :one_for_one},
+      # Background jobs that must not take a request down with them.
+      {Task.Supervisor, name: Timbre.TaskSupervisor},
       # Start to serve requests, typically the last entry
       TimbreWeb.Endpoint
     ]

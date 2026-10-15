@@ -24,6 +24,13 @@ defmodule Timbre.Recordings.Recording do
     field :byte_size, :integer
     field :data, :binary
 
+    # Filled in by Timbre.Transcription; never set from an upload.
+    field :transcript, :string
+    field :summary, :string
+    field :ai_title, :string
+    field :transcription_status, :string
+    field :transcription_error, :string
+
     timestamps(type: :utc_datetime)
   end
 

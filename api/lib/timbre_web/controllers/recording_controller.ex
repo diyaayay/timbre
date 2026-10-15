@@ -46,6 +46,23 @@ defmodule TimbreWeb.RecordingController do
     )
   end
 
+  # Kick off transcript + summary in the background; the client polls `show`.
+  def transcribe(conn, %{"id" => id}) do
+    if Timbre.Transcription.available?() do
+      recording = Recordings.get_recording!(id)
+
+      with {:ok, pending} <- Timbre.Transcription.request(recording) do
+        conn
+        |> put_status(:accepted)
+        |> render(:show, recording: pending)
+      end
+    else
+      conn
+      |> put_status(:service_unavailable)
+      |> json(%{errors: %{detail: "transcription is not configured on this server"}})
+    end
+  end
+
   def delete(conn, %{"id" => id}) do
     recording = Recordings.get_recording!(id)
 

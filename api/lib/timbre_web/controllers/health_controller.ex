@@ -9,7 +9,8 @@ defmodule TimbreWeb.HealthController do
 
   alias Timbre.Repo
 
-  def live(conn, _params), do: json(conn, %{status: "ok"})
+  def live(conn, _params),
+    do: json(conn, %{status: "ok", transcription: Timbre.Transcription.available?()})
 
   def ready(conn, _params) do
     case Ecto.Adapters.SQL.query(Repo, "SELECT 1", []) do

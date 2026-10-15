@@ -20,6 +20,10 @@ if System.get_env("PHX_SERVER") do
   config :timbre, TimbreWeb.Endpoint, server: true
 end
 
+# Optional: without a key the transcribe endpoint answers 503 and the button
+# is hidden; everything else works.
+config :timbre, Timbre.Transcription.Groq, api_key: System.get_env("GROQ_API_KEY")
+
 # runtime.exs loads after dev.exs and is the source of truth for the port.
 # Default 4010; override with PORT in prod.
 config :timbre, TimbreWeb.Endpoint,

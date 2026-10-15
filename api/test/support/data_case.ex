@@ -32,6 +32,25 @@ defmodule Timbre.DataCase do
   end
 
   @doc """
+  Wait for every job under `Timbre.TaskSupervisor` to finish. A test that
+  starts a background job must call this before it ends, or the job outlives
+  the sandbox connection it is using.
+  """
+  def await_background_jobs(timeout \\ 5_000) do
+    for pid <- Task.Supervisor.children(Timbre.TaskSupervisor) do
+      ref = Process.monitor(pid)
+
+      receive do
+        {:DOWN, ^ref, :process, ^pid, _reason} -> :ok
+      after
+        timeout -> raise "background job #{inspect(pid)} did not finish in #{timeout}ms"
+      end
+    end
+
+    :ok
+  end
+
+  @doc """
   Turn changeset errors into a map of field => [message] for assertions:
 
       assert %{title: ["can't be blank"]} = errors_on(changeset)

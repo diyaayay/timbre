@@ -28,6 +28,7 @@ defmodule TimbreWeb.ConnCase do
       import Plug.Conn
       import Phoenix.ConnTest
       import TimbreWeb.ConnCase
+      import Timbre.DataCase, only: [await_background_jobs: 0]
     end
   end
 

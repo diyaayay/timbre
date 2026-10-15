@@ -11,6 +11,9 @@ config :timbre,
   ecto_repos: [Timbre.Repo],
   generators: [timestamp_type: :utc_datetime]
 
+# Transcription backend. The key is read at runtime (config/runtime.exs).
+config :timbre, Timbre.Transcription, provider: Timbre.Transcription.Groq
+
 # Configure the endpoint
 config :timbre, TimbreWeb.Endpoint,
   url: [host: "localhost"],

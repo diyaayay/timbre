@@ -86,6 +86,21 @@ defmodule TimbreWeb.RecordingControllerTest do
     end
   end
 
+  describe "POST /api/recordings/:id/transcribe" do
+    test "accepts the job and marks the recording pending", %{conn: conn} do
+      {:ok, rec} = Recordings.create_recording(%{"data" => one_second_wav()})
+      conn = post(conn, ~p"/api/recordings/#{rec}/transcribe")
+      assert %{"data" => %{"transcription_status" => "pending"}} = json_response(conn, 202)
+
+      await_background_jobs()
+      assert Recordings.get_recording!(rec.id).transcription_status == "done"
+    end
+
+    test "unknown ids are 404", %{conn: conn} do
+      assert_error_sent 404, fn -> post(conn, ~p"/api/recordings/999999/transcribe") end
+    end
+  end
+
   describe "DELETE /api/recordings/:id" do
     test "removes the recording", %{conn: conn} do
       {:ok, rec} = Recordings.create_recording(%{"data" => wav()})

@@ -9,7 +9,20 @@ defmodule Timbre.Recordings do
   alias Timbre.Repo
   alias Timbre.Recordings.Recording
 
-  @metadata_fields [:id, :title, :mime_type, :sample_rate, :duration_ms, :byte_size, :inserted_at]
+  @metadata_fields [
+    :id,
+    :title,
+    :mime_type,
+    :sample_rate,
+    :duration_ms,
+    :byte_size,
+    :inserted_at,
+    :transcript,
+    :summary,
+    :ai_title,
+    :transcription_status,
+    :transcription_error
+  ]
 
   @doc """
   All recordings, newest first, without the audio bytes. Listing must stay

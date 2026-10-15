@@ -16,6 +16,7 @@ defmodule TimbreWeb.Router do
 
     resources "/recordings", RecordingController, only: [:index, :show, :create, :delete]
     get "/recordings/:id/audio", RecordingController, :audio
+    post "/recordings/:id/transcribe", RecordingController, :transcribe
 
     post "/sessions", SessionController, :create
     get "/sessions/:slug", SessionController, :show
