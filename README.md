@@ -12,6 +12,16 @@ server).
 Deployed at **https://timbre-production-10c5.up.railway.app** (Railway, one
 container, SQLite on a persistent volume).
 
+**Demo video**, four minutes: [watch on Google Drive](https://drive.google.com/file/d/1LePB8KiBN1a-c3H89uF6e2g_-N3LSERm/view?usp=sharing)
+or open [`demo/timbre-demo.mp4`](demo/timbre-demo.mp4) in the repo. It
+shows record and save, duplicate titles getting a suffix, a session joined
+from a laptop and a phone with both people talking, the mix played back,
+and effects applied to a plain take and to the session mix.
+
+> [!NOTE]
+> The app audio in the video was captured through OBS from Bluetooth
+> headphones and glitches slightly. The live URL plays cleanly.
+
 ## What it does
 
 - **Record.** An AudioWorklet captures the microphone as raw PCM at 48 kHz
