@@ -4,12 +4,14 @@
 //! the DSP before the samples go back out. `rms_level` is a minimal example of
 //! that seam; build the real work (anonymization / modulation / mixing) here.
 
+mod biquad;
 mod echo;
 mod normalize;
 mod wav;
 
 use wasm_bindgen::prelude::*;
 
+pub use biquad::{highpass, lowpass};
 pub use echo::echo;
 pub use normalize::normalize;
 pub use wav::encode_wav;
