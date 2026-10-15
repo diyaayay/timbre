@@ -1,0 +1,86 @@
+# The same gate as `just test` and `just check`, on every push and pull
+# request: Rust fmt, clippy and tests; Elixir format and tests; the web
+# typecheck and a production build.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      MIX_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain with the wasm target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
+
+      - name: wasm-pack
+        run: curl -sSfL https://rustwasm.github.io/wasm-pack/installer/init.sh | sh
+
+      - name: Cargo cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            web/crates/timbre_kit/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('web/crates/timbre_kit/Cargo.lock') }}
+
+      - name: Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Erlang and Elixir
+        uses: erlef/setup-beam@v1
+        with:
+          otp-version: "27.3"
+          elixir-version: "1.18.4"
+
+      - name: Mix cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            api/deps
+            api/_build
+          key: mix-${{ runner.os }}-${{ hashFiles('api/mix.lock') }}
+
+      - name: just
+        uses: extractions/setup-just@v2
+
+      - name: Rust gate
+        working-directory: web/crates/timbre_kit
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+
+      - name: Build WASM and install web deps
+        working-directory: web
+        run: |
+          npm run build:wasm
+          npm ci
+
+      - name: Web gate
+        working-directory: web
+        run: |
+          npm run typecheck
+          npx vite build
+
+      - name: Elixir gate
+        working-directory: api
+        run: |
+          mix deps.get
+          mix format --check-formatted
+          mix compile --warnings-as-errors
+          mix test
