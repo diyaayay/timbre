@@ -43,6 +43,10 @@ and effects applied to a plain take and to the session mix.
   Apply, and compare original and processed side by side, with waveforms.
   Save the result as a new recording. All DSP runs in Rust via WASM; the
   original is never modified.
+- **Transcribe.** One action on a saved recording sends the audio to Groq's
+  Whisper for a transcript, then to Llama for a title and a short summary,
+  in a background job the page polls. Needs `GROQ_API_KEY`; without it the
+  button is hidden and the endpoint answers 503.
 - **Sessions.** Start a shared session and send the link. Everyone who joins
   streams their microphone to the server over a Phoenix Channel as 16-bit
   PCM frames; Presence shows who is in the room. Any participant presses
@@ -101,6 +105,7 @@ route through the real multipart path.
 | `POST` | `/api/recordings` | multipart: `file` (16-bit mono WAV), optional `title` |
 | `GET` | `/api/recordings/:id` | one recording's metadata |
 | `GET` | `/api/recordings/:id/audio` | the WAV bytes, served inline |
+| `POST` | `/api/recordings/:id/transcribe` | start transcript + summary; 202, or 503 if not configured |
 | `DELETE` | `/api/recordings/:id` | remove it |
 | `POST` | `/api/sessions` | create a session; returns its slug |
 | `GET` | `/api/sessions/:slug` | session status and the mixed recording id |
@@ -126,13 +131,12 @@ docker run --rm -p 4010:4010 -v timbre_data:/data \
 The live instance is on Railway, deployed from this directory with the
 Railway CLI: `railway init`, `railway up`, a volume mounted at `/data`, and
 the variables `SECRET_KEY_BASE`, `DATABASE_PATH=/data/timbre.db`,
-`PHX_SERVER=true` and `PHX_HOST=<the generated domain>`. Railway supplies
-`PORT`. `fly.toml` and `render.yaml` describe the same container for Fly.io
+`PHX_SERVER=true`, `PHX_HOST=<the generated domain>` and, for transcription,
+`GROQ_API_KEY`. Railway supplies `PORT`. `fly.toml` and `render.yaml` describe the same container for Fly.io
 and Render; Fly needs a payment method on file to start a machine, and
 Render's free tier has no persistent disk.
 
 ## Not built
 
-Transcription. Live monitoring between participants, loudness
-normalisation, stereo, authentication and pagination were ruled out of scope
-from the start.
+Live monitoring between participants, loudness normalisation, stereo,
+authentication and pagination were ruled out of scope from the start.
