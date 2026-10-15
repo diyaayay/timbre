@@ -37,8 +37,10 @@ defmodule TimbreWeb.Endpoint do
   plug Plug.RequestId
   plug Plug.Telemetry, event_prefix: [:phoenix, :endpoint]
 
+  # Raw 48 kHz mono WAV is ~6 MB a minute; the default 8 MB multipart cap
+  # would reject anything over about 80 seconds. 100 MB is ~17 minutes.
   plug Plug.Parsers,
-    parsers: [:urlencoded, :multipart, :json],
+    parsers: [:urlencoded, {:multipart, length: 100_000_000}, :json],
     pass: ["*/*"],
     json_decoder: Phoenix.json_library()
 

@@ -18,7 +18,7 @@ export default function App() {
 
   // Reach the Phoenix API through the dev proxy.
   useEffect(() => {
-    fetch('/api/hello')
+    fetch('/healthz')
       .then((r) => setApiOk(r.ok))
       .catch(() => setApiOk(false))
   }, [])
