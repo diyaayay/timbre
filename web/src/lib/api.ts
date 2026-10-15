@@ -56,3 +56,11 @@ async function assertOk(res: Response): Promise<void> {
   }
   throw new Error(detail)
 }
+
+export type Session = { slug: string; status: 'open' | 'mixed'; recording_id: number | null }
+
+export async function createSession(): Promise<Session> {
+  const res = await fetch('/api/sessions', { method: 'POST' })
+  await assertOk(res)
+  return ((await res.json()) as Envelope<Session>).data
+}

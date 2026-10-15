@@ -7,7 +7,7 @@ import workletUrl from './recorder-worklet.js?url'
 export const SAMPLE_RATE = 48_000
 
 export type Clip = { samples: Float32Array; sampleRate: number }
-export type RecorderStatus = 'idle' | 'starting' | 'recording'
+type RecorderStatus = 'idle' | 'starting' | 'recording'
 
 // If the mic opens but no audio arrives within this long, give up rather
 // than sit on "Starting…" forever.
@@ -15,7 +15,7 @@ const FIRST_BATCH_TIMEOUT_MS = 5_000
 
 // The API accepts uploads to 100 MB; 16-bit mono at 48 kHz is ~5.8 MB a
 // minute, so stop well before a take could be rejected after the fact.
-export const MAX_SECONDS = 15 * 60
+const MAX_SECONDS = 15 * 60
 
 // getUserMedia rejects with a DOMException whose `name` is the useful part;
 // its message is written for developers. Say what the person can do about it.
@@ -54,7 +54,16 @@ type Graph = {
  * returns the whole clip. `level` is the RMS of the latest batch, computed
  * in Rust, for a meter.
  */
-export function useRecorder() {
+export type RecorderOptions = {
+  /**
+   * Streaming mode: each batch is handed to this callback as it arrives and
+   * is not kept, so memory stays flat however long the session runs.
+   * `stop` then returns an empty clip.
+   */
+  onBatch?: (samples: Float32Array) => void
+}
+
+export function useRecorder({ onBatch }: RecorderOptions = {}) {
   const [status, setStatus] = useState<RecorderStatus>('idle')
   const [level, setLevel] = useState(0)
   const [seconds, setSeconds] = useState(0)
@@ -118,7 +127,8 @@ export function useRecorder() {
           firstBatchTimer.current = null
           setStatus('recording')
         }
-        chunks.current.push(event.data)
+        if (onBatch) onBatch(event.data)
+        else chunks.current.push(event.data)
         frames.current += event.data.length
         setLevel(kit.rms_level(event.data))
         setSeconds(frames.current / sampleRate)
@@ -130,7 +140,8 @@ export function useRecorder() {
       // A USB mic being unplugged, or the OS revoking access, ends the track.
       // The worklet would just go quiet and the timer would freeze.
       stream.getAudioTracks()[0]?.addEventListener('ended', () => {
-        if (graph.current) setInterruption('The microphone was disconnected; the take so far was kept.')
+        if (graph.current)
+          setInterruption('The microphone was disconnected; the take so far was kept.')
       })
 
       context.createMediaStreamSource(stream).connect(node)
@@ -153,7 +164,7 @@ export function useRecorder() {
       setStatus('idle')
       setError(describeMediaError(e))
     }
-  }, [teardown])
+  }, [teardown, onBatch])
 
   const stop = useCallback(async (): Promise<Clip | null> => {
     const g = graph.current
@@ -174,7 +185,8 @@ export function useRecorder() {
     setStatus('idle')
     setLevel(0)
 
-    const samples = new Float32Array(frames.current)
+    const kept = chunks.current.reduce((n, c) => n + c.length, 0)
+    const samples = new Float32Array(kept)
     let offset = 0
     for (const chunk of chunks.current) {
       samples.set(chunk, offset)
