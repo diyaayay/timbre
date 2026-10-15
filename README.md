@@ -71,7 +71,7 @@ context, which localhost is.
 ## Tests and checks
 
 ```bash
-just test    # cargo test (26) + mix test (35)
+just test    # cargo test (27) + mix test (51)
 just check   # tsc typecheck + mix format --check-formatted
 ```
 
