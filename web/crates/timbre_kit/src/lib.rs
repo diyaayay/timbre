@@ -4,7 +4,11 @@
 //! the DSP before the samples go back out. `rms_level` is a minimal example of
 //! that seam; build the real work (anonymization / modulation / mixing) here.
 
+mod wav;
+
 use wasm_bindgen::prelude::*;
+
+pub use wav::encode_wav;
 
 /// Root-mean-square level of a block of `f32` PCM samples (each in -1.0..=1.0).
 ///
