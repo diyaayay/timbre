@@ -34,7 +34,7 @@ export function RecordingList({ recordings, loading, onDeleted, onSaved }: Props
       {error && <p className="mb-2 text-sm text-red-500">{error}</p>}
       <ul className="divide-y divide-hairline">
         {recordings.map((r) => (
-          <li key={r.id} className="py-4">
+          <li key={r.id} className="animate-rise py-4">
             <div className="mb-2 flex items-baseline justify-between gap-4">
               <span className="truncate font-medium text-ink">{r.title}</span>
               <span className="shrink-0 text-xs text-mute">

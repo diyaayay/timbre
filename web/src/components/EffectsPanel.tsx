@@ -112,7 +112,7 @@ export function EffectsPanel({ recording, onSaved, onClose }: Props) {
   const seconds = source ? (source.samples.length / source.sampleRate).toFixed(1) : null
 
   return (
-    <div className="mt-3 rounded-lg border border-hairline bg-canvas-soft p-4">
+    <div className="animate-rise mt-3 rounded-lg border border-hairline bg-canvas-soft p-4">
       <div className="mb-3 flex items-center justify-between">
         <h3 className="text-sm font-medium text-ink">
           Effects

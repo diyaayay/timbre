@@ -15,14 +15,62 @@
 
   --font-sans: Geist, Inter, system-ui, -apple-system, sans-serif;
   --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+
+  /* Panels and rows rise in rather than snap. Short enough to never feel slow. */
+  --animate-rise: rise 180ms ease-out both;
+  --animate-pulse-dot: pulse-dot 1.2s ease-in-out infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes pulse-dot {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.35;
+    }
+  }
 }
 
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Theme resolution: an explicit data-theme on <html> wins; otherwise the
+   system preference applies. color-scheme follows so native controls (audio
+   players, inputs) match. The dark palette appears twice because a media
+   query and an attribute selector cannot share one rule. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-canvas: #000000;
+  --color-canvas-soft: #0a0a0a;
+  --color-ink: #ededed;
+  --color-body: #a1a1a1;
+  --color-mute: #8f8f8f;
+  --color-hairline: #2e2e2e;
+  --color-hairline-strong: #454545;
+  --color-link: #3291ff;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
     --color-canvas: #000000;
     --color-canvas-soft: #0a0a0a;
     --color-ink: #ededed;

@@ -4,6 +4,7 @@ import { uploadRecording, type Recording } from '../lib/api'
 import { wasmReady } from '../lib/wasm'
 import { formatDuration } from '../lib/format'
 import { Button } from './Button'
+import { Meter } from './Meter'
 
 type Props = { onSaved: (recording: Recording) => void }
 
@@ -82,7 +83,7 @@ export function Recorder({ onSaved }: Props) {
 
   if (take) {
     return (
-      <section className="rounded-lg border border-hairline p-5">
+      <section className="animate-rise rounded-lg border border-hairline p-5">
         <h2 className="mb-3 text-sm font-medium text-ink">
           New take · {formatDuration((take.samples.length / take.sampleRate) * 1000)}
         </h2>
@@ -121,6 +122,7 @@ export function Recorder({ onSaved }: Props) {
         </Button>
         {recording && (
           <>
+            <span className="animate-pulse-dot h-2 w-2 rounded-full bg-red-500" aria-hidden />
             <Meter level={rec.level} />
             <span className="font-mono text-sm tabular-nums text-mute">
               {formatDuration(rec.seconds * 1000)}
@@ -133,23 +135,5 @@ export function Recorder({ onSaved }: Props) {
       </div>
       {rec.error && <p className="mt-3 text-sm text-red-500">{rec.error}</p>}
     </section>
-  )
-}
-
-// RMS of a full-scale sine is 0.71, speech peaks far lower, so the bar is
-// scaled to make normal talking fill about half of it.
-function Meter({ level }: { level: number }) {
-  const width = Math.min(100, Math.round(level * 300))
-  return (
-    <div
-      role="meter"
-      aria-label="input level"
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={width}
-      className="h-2 w-40 overflow-hidden rounded-full bg-hairline"
-    >
-      <div className="h-full bg-link transition-[width] duration-75" style={{ width: `${width}%` }} />
-    </div>
   )
 }

@@ -3,6 +3,7 @@ import { Button } from './components/Button'
 import { Recorder } from './components/Recorder'
 import { RecordingList } from './components/RecordingList'
 import { SessionPage } from './components/SessionPage'
+import { ThemeToggle } from './components/ThemeToggle'
 import { createSession, listRecordings, type Recording } from './lib/api'
 import { navigate, sessionSlugFrom, usePath } from './lib/navigate'
 import { wasmReady } from './lib/wasm'
@@ -56,6 +57,7 @@ export default function App() {
           <div className="flex items-center gap-4">
             <Dot ok={wasmOk} label="WASM" />
             <Dot ok={apiOk} label="API" />
+            <ThemeToggle />
           </div>
         </div>
       </header>
