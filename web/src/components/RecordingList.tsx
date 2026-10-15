@@ -39,7 +39,7 @@ export function RecordingList({ recordings, loading, onDeleted }: Props) {
             </div>
             <div className="flex items-center gap-3">
               {/* The API serves bytes with a WAV content type, so the browser's own player works. */}
-              <audio controls preload="none" src={audioUrl(r.id)} className="w-full" />
+              <audio controls preload="metadata" src={audioUrl(r.id)} className="w-full" />
               <button
                 onClick={() => remove(r.id)}
                 className="shrink-0 text-xs text-mute hover:text-red-500"

@@ -91,7 +91,7 @@ export function Recorder({ onSaved }: Props) {
         <input
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Title (optional)"
+          placeholder="Title (optional, defaults to Recording 1, 2, 3…)"
           maxLength={120}
           className="mb-4 w-full rounded-md border border-hairline bg-canvas px-3 py-2 text-sm text-ink placeholder:text-mute focus:border-link focus:outline-none"
         />
