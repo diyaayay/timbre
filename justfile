@@ -71,7 +71,8 @@ test:
     cd web/crates/timbre_kit && cargo test
     cd api && MIX_ENV=test mix test
 
-# Type-check the web app + format-check the API.
+# The full static gate: Rust fmt + clippy, web typecheck, API format check.
 check:
+    cd web/crates/timbre_kit && cargo fmt --check && cargo clippy --all-targets -- -D warnings
     cd web && npm run typecheck
     cd api && mix format --check-formatted

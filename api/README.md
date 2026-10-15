@@ -1,18 +1,18 @@
-# Timbre
+# timbre API
 
-To start your Phoenix server:
+The Phoenix side of timbre. Everything about running, testing and deploying
+the whole project is in the [root README](../README.md); this directory is
+driven through the `just` recipes there.
 
-* Run `mix setup` to install and setup dependencies
-* Start Phoenix endpoint with `mix phx.server` or inside IEx with `iex -S mix phx.server`
+Layout worth knowing:
 
-Now you can visit [`localhost:4000`](http://localhost:4000) from your browser.
+- `lib/timbre/recordings/` — the recordings context, schema, and the WAV
+  header parser and writer.
+- `lib/timbre/sessions/` — shared sessions: context, the pure mixer, and the
+  per-session GenServer.
+- `lib/timbre_web/controllers/` — JSON controllers and views.
+- `lib/timbre_web/channels/` — the socket and the session channel.
+- `lib/timbre/release.ex`, `rel/overlays/bin/` — what the production release
+  runs at boot.
 
-Ready to run in production? Please [check our deployment guides](https://phoenix.hexdocs.pm/deployment.html).
-
-## Learn more
-
-* Official website: https://www.phoenixframework.org/
-* Guides: https://phoenix.hexdocs.pm/overview.html
-* Docs: https://phoenix.hexdocs.pm
-* Forum: https://elixirforum.com/c/phoenix-forum
-* Source: https://github.com/phoenixframework/phoenix
+`mix precommit` is the gate: compile with warnings as errors, format, test.
