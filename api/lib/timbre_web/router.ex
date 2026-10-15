@@ -16,5 +16,13 @@ defmodule TimbreWeb.Router do
 
     resources "/recordings", RecordingController, only: [:index, :show, :create, :delete]
     get "/recordings/:id/audio", RecordingController, :audio
+
+    # Unknown API paths are JSON 404s, not the single page app.
+    match :*, "/*path", PageController, :api_not_found
+  end
+
+  # Everything else is the React app. Must stay last: routes match in order.
+  scope "/", TimbreWeb do
+    get "/*path", PageController, :index
   end
 end
