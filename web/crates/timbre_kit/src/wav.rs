@@ -46,10 +46,20 @@ pub fn encode_wav(samples: &[f32], sample_rate: u32) -> Vec<u8> {
 
     out.extend_from_slice(b"data");
     out.extend_from_slice(&(data_len as u32).to_le_bytes());
+    out.extend_from_slice(&to_pcm16(samples));
+
+    out
+}
+
+/// Just the samples as little-endian 16-bit PCM, no header. This is what a
+/// session participant streams to the server, which adds the header after
+/// mixing.
+#[wasm_bindgen]
+pub fn to_pcm16(samples: &[f32]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(samples.len() * 2);
     for &s in samples {
         out.extend_from_slice(&to_i16(s).to_le_bytes());
     }
-
     out
 }
 
@@ -103,6 +113,12 @@ mod tests {
             .collect();
 
         assert_eq!(pcm, [0, 32767, -32767, 16384, 32767, -32767]);
+    }
+
+    #[test]
+    fn pcm16_is_the_wav_body_without_the_header() {
+        let samples = [0.0, 0.5, -1.0];
+        assert_eq!(to_pcm16(&samples), encode_wav(&samples, 8_000)[44..]);
     }
 
     #[test]

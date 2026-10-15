@@ -15,7 +15,7 @@ use wasm_bindgen::prelude::*;
 pub use biquad::{highpass, lowpass};
 pub use echo::echo;
 pub use normalize::normalize;
-pub use wav::encode_wav;
+pub use wav::{encode_wav, to_pcm16};
 pub use wav_decode::{decode_wav, DecodedWav};
 
 /// Root-mean-square level of a block of `f32` PCM samples (each in -1.0..=1.0).
