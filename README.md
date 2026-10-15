@@ -5,8 +5,9 @@ WebAssembly. Record a clip in the
 browser, save it to SQLite through a Phoenix JSON API, play it back, and run
 audio effects on it in the browser with Rust.
 
-**Status.** Part 1 (record and save) and Part 2 (three WASM effects) are
-complete. Part 3 (multi-participant sessions) is not built.
+**Status.** All three parts are complete and deployed: Part 1 (record and
+save), Part 2 (four WASM effects), Part 3 (shared sessions mixed on the
+server).
 
 Deployed at **https://timbre-production-10c5.up.railway.app** (Railway, one
 container, SQLite on a persistent volume).
@@ -29,9 +30,16 @@ container, SQLite on a persistent volume).
   audio route.
 - **Effects.** Open a saved clip, choose a high-pass or low-pass filter
   (RBJ biquad), an echo (feedback delay), and peak normalisation, press
-  Apply, and compare original and processed side by side. Save the result as
-  a new recording. All DSP runs in Rust via WASM; the original is never
-  modified.
+  Apply, and compare original and processed side by side, with waveforms.
+  Save the result as a new recording. All DSP runs in Rust via WASM; the
+  original is never modified.
+- **Sessions.** Start a shared session and send the link. Everyone who joins
+  streams their microphone to the server over a Phoenix Channel as 16-bit
+  PCM frames; Presence shows who is in the room. Any participant presses
+  "Finish and mix": the server lines the streams up by when each person
+  started, sums them, saves the result as a recording, and plays it to the
+  room. One link is one take; the mixed screen offers a fresh link for the
+  next one.
 
 ## Design in short
 
@@ -84,6 +92,9 @@ route through the real multipart path.
 | `GET` | `/api/recordings/:id` | one recording's metadata |
 | `GET` | `/api/recordings/:id/audio` | the WAV bytes, served inline |
 | `DELETE` | `/api/recordings/:id` | remove it |
+| `POST` | `/api/sessions` | create a session; returns its slug |
+| `GET` | `/api/sessions/:slug` | session status and the mixed recording id |
+| `WS` | `/socket`, topic `session:<slug>` | join with a name; binary `chunk` frames; `finish` broadcasts `mixed` |
 | `GET` | `/healthz`, `/readyz` | liveness, readiness (pings the database) |
 
 Uploads that are not 16-bit mono PCM WAV are rejected with a 422 and the
@@ -112,6 +123,6 @@ Render's free tier has no persistent disk.
 
 ## Not built
 
-Part 3 and transcription. Live monitoring between participants,
-loudness normalisation, stereo, authentication and pagination were ruled out
-of scope from the start.
+Transcription. Live monitoring between participants, loudness
+normalisation, stereo, authentication and pagination were ruled out of scope
+from the start.
