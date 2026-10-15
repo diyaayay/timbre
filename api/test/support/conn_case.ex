@@ -9,10 +9,10 @@ defmodule TimbreWeb.ConnCase do
 
   Finally, if the test case interacts with the database,
   we enable the SQL sandbox, so changes done to the database
-  are reverted at the end of every test. If you are using
-  PostgreSQL, you can even run database tests asynchronously
-  by setting `use TimbreWeb.ConnCase, async: true`, although
-  this option is not recommended for other databases.
+  are reverted at the end of every test. The database is SQLite,
+  which allows one writer at a time, so tests that touch it must
+  use `async: false`. Tests that never reach the database can
+  use plain `ExUnit.Case, async: true` instead of this module.
   """
 
   use ExUnit.CaseTemplate
@@ -31,7 +31,8 @@ defmodule TimbreWeb.ConnCase do
     end
   end
 
-  setup _tags do
+  setup tags do
+    Timbre.DataCase.setup_sandbox(tags)
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end
 end
