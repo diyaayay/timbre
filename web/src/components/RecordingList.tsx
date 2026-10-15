@@ -1,0 +1,56 @@
+import { useState } from 'react'
+import { audioUrl, deleteRecording, type Recording } from '../lib/api'
+import { formatBytes, formatDate, formatDuration } from '../lib/format'
+
+type Props = {
+  recordings: Recording[]
+  loading: boolean
+  onDeleted: (id: number) => void
+}
+
+export function RecordingList({ recordings, loading, onDeleted }: Props) {
+  const [error, setError] = useState<string | null>(null)
+
+  if (loading) return <p className="text-sm text-mute">Loading…</p>
+  if (recordings.length === 0) return <p className="text-sm text-mute">No recordings yet.</p>
+
+  const remove = async (id: number) => {
+    setError(null)
+    try {
+      await deleteRecording(id)
+      onDeleted(id)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  return (
+    <>
+      {error && <p className="mb-2 text-sm text-red-500">{error}</p>}
+      <ul className="divide-y divide-hairline">
+        {recordings.map((r) => (
+          <li key={r.id} className="py-4">
+            <div className="mb-2 flex items-baseline justify-between gap-4">
+              <span className="truncate font-medium text-ink">{r.title}</span>
+              <span className="shrink-0 text-xs text-mute">
+                {formatDuration(r.duration_ms)} · {formatBytes(r.byte_size)} ·{' '}
+                {formatDate(r.inserted_at)}
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              {/* The API serves bytes with a WAV content type, so the browser's own player works. */}
+              <audio controls preload="none" src={audioUrl(r.id)} className="w-full" />
+              <button
+                onClick={() => remove(r.id)}
+                className="shrink-0 text-xs text-mute hover:text-red-500"
+                aria-label={`Delete ${r.title}`}
+              >
+                Delete
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}

@@ -1,34 +1,37 @@
-import { useEffect, useState } from 'react'
-import ReactMarkdown from 'react-markdown'
-import remarkGfm from 'remark-gfm'
-// The default export loads the .wasm; the named export is our Rust fn.
-import init, { rms_level } from 'timbre_kit'
-const intro = ''
+import { useCallback, useEffect, useState } from 'react'
+import { Recorder } from './components/Recorder'
+import { RecordingList } from './components/RecordingList'
+import { listRecordings, type Recording } from './lib/api'
+import { wasmReady } from './lib/wasm'
 
 export default function App() {
   const [wasmOk, setWasmOk] = useState(false)
   const [apiOk, setApiOk] = useState(false)
+  const [recordings, setRecordings] = useState<Recording[]>([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
-  // Boot WASM and confirm it runs (RMS of a full-scale signal ≈ 1).
   useEffect(() => {
-    init()
-      .then(() => setWasmOk(rms_level(new Float32Array([1, -1, 1, -1])) > 0.99))
-      .catch(() => setWasmOk(false))
-  }, [])
-
-  // Reach the Phoenix API through the dev proxy.
-  useEffect(() => {
+    wasmReady.then(() => setWasmOk(true)).catch(() => setWasmOk(false))
     fetch('/healthz')
       .then((r) => setApiOk(r.ok))
       .catch(() => setApiOk(false))
   }, [])
 
-  const Dot = ({ ok, label }: { ok: boolean; label: string }) => (
-    <span className="inline-flex items-center gap-1.5 text-xs text-mute">
-      <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-link' : 'bg-hairline-strong'}`} />
-      {label}
-    </span>
-  )
+  const refresh = useCallback(async () => {
+    try {
+      setRecordings(await listRecordings())
+      setLoadError(null)
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refresh()
+  }, [refresh])
 
   return (
     <div className="min-h-screen bg-canvas">
@@ -42,13 +45,28 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-6 py-10">
-        <article
-          className="prose prose-neutral max-w-none dark:prose-invert prose-headings:text-ink prose-a:text-link prose-code:before:content-none prose-code:after:content-none"
-        >
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{intro}</ReactMarkdown>
-        </article>
+      <main className="mx-auto max-w-3xl space-y-10 px-6 py-10">
+        <Recorder onSaved={(r) => setRecordings((list) => [r, ...list])} />
+
+        <section>
+          <h2 className="mb-2 text-sm font-medium text-ink">Recordings</h2>
+          {loadError && <p className="mb-2 text-sm text-red-500">Could not load recordings: {loadError}</p>}
+          <RecordingList
+            recordings={recordings}
+            loading={loading}
+            onDeleted={(id) => setRecordings((list) => list.filter((r) => r.id !== id))}
+          />
+        </section>
       </main>
     </div>
+  )
+}
+
+function Dot({ ok, label }: { ok: boolean; label: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs text-mute">
+      <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-link' : 'bg-hairline-strong'}`} />
+      {label}
+    </span>
   )
 }

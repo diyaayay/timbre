@@ -9,12 +9,15 @@ import tailwindcss from '@tailwindcss/vite'
 // talks to one origin and no CORS is involved.
 export default defineConfig({
   plugins: [react(), tailwindcss(), wasm(), topLevelAwait()],
-  // WASM glue uses top-level await; keep esbuild from down-leveling it.
-  build: { target: 'esnext' },
+  build: {
+    // WASM glue uses top-level await; keep esbuild from down-leveling it.
+    target: 'esnext',
+    // Vite inlines small assets as data: URLs. The AudioWorklet module must
+    // stay a real file: browsers load worklets by URL and some refuse data:.
+    assetsInlineLimit: (file) => (file.endsWith('recorder-worklet.js') ? false : undefined),
+  },
   server: {
     port: 5173,
-    // Allow importing from the repo root (one level above web/).
-    fs: { allow: ['.', '..'] },
     proxy: {
       '/api': { target: 'http://localhost:4010', changeOrigin: true },
       '/healthz': { target: 'http://localhost:4010', changeOrigin: true },

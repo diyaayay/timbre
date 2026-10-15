@@ -1,5 +1,4 @@
 @import 'tailwindcss';
-@plugin '@tailwindcss/typography';
 
 /* Vercel / Geist palette — black-and-white precision. Light by default; the
    dark block below flips the same tokens so utilities (bg-canvas, text-ink, …)
