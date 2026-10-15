@@ -49,17 +49,19 @@ RUN mix release
 # ---- runtime --------------------------------------------------------------
 FROM ${RUNTIME_IMAGE}
 RUN apt-get update -y \
- && apt-get install -y libstdc++6 openssl libncurses6 locales ca-certificates \
+ && apt-get install -y libstdc++6 openssl libncurses6 locales ca-certificates gosu \
  && apt-get clean && rm -rf /var/lib/apt/lists/* \
  && sed -i '/en_US.UTF-8/s/^# //g' /etc/locale.gen && locale-gen
 ENV LANG=en_US.UTF-8 LANGUAGE=en_US:en LC_ALL=en_US.UTF-8
 WORKDIR /app
 RUN useradd --create-home app && chown app /app && mkdir -p /data && chown app /data
-USER app
 COPY --from=build --chown=app:app /app/_build/prod/rel/timbre ./
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # SQLite lives on a mounted volume; runtime.exs reads DATABASE_PATH.
 ENV PHX_SERVER=true DATABASE_PATH=/data/timbre.db PORT=4010
 EXPOSE 4010
-# bin/server migrates, then starts. Fly's release_command runs on a machine
-# without the volume, so migrations have to happen at boot for SQLite.
+# The entrypoint starts as root, chowns the volume mount to `app`, and drops
+# privileges. bin/server then migrates and starts: migrations run at boot
+# because a deploy-time release command would run without the volume.
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["/app/bin/server"]
