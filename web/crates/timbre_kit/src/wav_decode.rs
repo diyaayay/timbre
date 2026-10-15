@@ -92,10 +92,12 @@ fn parse(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
     }
 
     // Divide by the same 32767 the encoder multiplies by, so a clip survives
-    // an encode/decode round trip bit for bit.
-    let samples = data
-        .chunks_exact(2)
-        .map(|c| f32::from(i16::from_le_bytes([c[0], c[1]])) / f32::from(i16::MAX))
+    // an encode/decode round trip bit for bit. A trailing odd byte, which a
+    // truncated file can have, is dropped.
+    let (pairs, _odd_byte) = data.as_chunks::<2>();
+    let samples = pairs
+        .iter()
+        .map(|c| f32::from(i16::from_le_bytes(*c)) / f32::from(i16::MAX))
         .collect();
 
     Ok((samples, fmt.sample_rate))
