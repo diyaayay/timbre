@@ -1,0 +1,15 @@
+.git
+.direnv
+.nix-mix
+.nix-hex
+**/node_modules
+**/target
+**/pkg
+web/dist
+web/*.tsbuildinfo
+api/_build
+api/deps
+api/.tmp
+api/priv/static/index.html
+api/priv/static/assets
+*.md

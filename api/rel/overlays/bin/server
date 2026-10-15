@@ -1,0 +1,6 @@
+#!/bin/sh
+# Migrate, then serve. Migrations run here rather than in a deploy-time
+# release command because SQLite lives on the volume only this machine has.
+cd -P -- "$(dirname -- "$0")"
+./timbre eval Timbre.Release.migrate
+PHX_SERVER=true exec ./timbre start

@@ -1,0 +1,39 @@
+# Fly.io config. One machine, one volume for the SQLite file.
+#   fly launch --no-deploy --copy-config   (first time; creates the app)
+#   fly volumes create timbre_data --size 1
+#   fly secrets set SECRET_KEY_BASE=$(mix phx.gen.secret)
+#   fly deploy
+app = "timbre-diyaayay"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PHX_HOST = "timbre-diyaayay.fly.dev"
+  PORT = "4010"
+  DATABASE_PATH = "/data/timbre.db"
+
+[mounts]
+  source = "timbre_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 4010
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  # SQLite is single-writer and lives on one volume: exactly one machine.
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "15s"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1
