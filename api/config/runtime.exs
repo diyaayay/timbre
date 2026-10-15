@@ -55,7 +55,12 @@ if config_env() == :prod do
     # Channels (Part 3) check the Origin header. Accept the configured host
     # and the platform hostnames, so a custom domain and the platform URL
     # both work without a redeploy.
-    check_origin: ["https://#{host}", "https://*.onrender.com", "https://*.fly.dev"],
+    check_origin: [
+      "https://#{host}",
+      "https://*.up.railway.app",
+      "https://*.fly.dev",
+      "https://*.onrender.com"
+    ],
     http: [
       # Enable IPv6 and bind on all interfaces.
       # Set it to  {0, 0, 0, 0, 0, 0, 0, 1} for local network only access.
