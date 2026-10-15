@@ -1,52 +1,117 @@
 # timbre
 
-A **Phoenix + React + Rust/WASM** scaffold.
+A voice recorder built on Elixir/Phoenix, React and Rust compiled to
+WebAssembly. Record a clip in the
+browser, save it to SQLite through a Phoenix JSON API, play it back, and run
+audio effects on it in the browser with Rust.
 
-```
-timbre/
-├── api/                        Phoenix 1.8 JSON API + SQLite (Ecto) — :4010
-│   └── lib/timbre_web/         controllers (health, hello) + router
-├── web/                        Vite + React 19 + Tailwind 4 — :5173
-│   ├── src/                    App.tsx — status of the API + WASM legs
-│   └── crates/timbre_kit/      Rust → WASM (the DSP seam)
-├── flake.nix                   pinned toolchain (Elixir, Node, Rust + wasm)
-└── justfile                    setup / dev / build / test / db-*
-```
+**Status.** Part 1 (record and save) and Part 2 (three WASM effects) are
+complete. Part 3 (multi-participant sessions) is not built.
 
-## Quick start
+Deployed at **https://timbre-production-10c5.up.railway.app** (Railway, one
+container, SQLite on a persistent volume).
 
-The whole toolchain (Elixir/OTP, Node, Rust + the `wasm32` target, `wasm-pack`,
-`wasm-bindgen`, `just`) is pinned by the **Nix flake** — you don't install any of
-it by hand.
+## What it does
+
+- **Record.** An AudioWorklet captures the microphone as raw PCM at 48 kHz
+  mono. A level meter and timer run while recording; the timer counts
+  captured audio, not wall-clock time. Stop, hear the take, give it a title,
+  save. Mic permission, missing device, device busy and a silent mic each get
+  a sentence saying what to do. Unplugging the mic mid-take keeps what was
+  captured.
+- **Save.** The clip is encoded to 16-bit WAV in Rust and posted as
+  multipart. The API parses the WAV header itself, stores the bytes in
+  SQLite, and derives sample rate and duration from the bytes rather than
+  trusting the form. Titles are unique; duplicates get a numeric suffix and
+  untitled takes are numbered.
+- **List and play.** Metadata list, newest first, never loading the audio
+  column. Each row plays through the browser's own player pointed at the
+  audio route.
+- **Effects.** Open a saved clip, choose a high-pass or low-pass filter
+  (RBJ biquad), an echo (feedback delay), and peak normalisation, press
+  Apply, and compare original and processed side by side. Save the result as
+  a new recording. All DSP runs in Rust via WASM; the original is never
+  modified.
+
+## Design in short
+
+One audio format end to end: mono 48 kHz 16-bit PCM in a WAV container.
+The browser captures it, Rust encodes and decodes it, Phoenix validates it
+by reading the header with binary pattern matching, and every browser plays
+it natively. The Rust crate exposes pure functions, samples in and samples
+out, so every effect is unit tested natively with `cargo test` and no
+browser. The Phoenix side follows the generator conventions: a context owns
+the data, a thin controller renders JSON, a fallback controller turns error
+tuples into responses.
+
+## Running locally
+
+With Nix and direnv, `direnv allow` gives you the pinned toolchain. Without
+Nix you need Elixir 1.18+ with a full Erlang/OTP, Node 22+, Rust with the
+`wasm32-unknown-unknown` target, `wasm-pack`, and `just`. On Arch, note that
+`pacman -S elixir` installs only `erlang-core`; add `erlang-headless`.
 
 ```bash
-# with Nix (flakes) + direnv:
-direnv allow          # drops you into the dev shell automatically (uses flake.nix)
-# ...or without direnv:
-nix develop --impure  # same shell, one-off
-
-just setup     # build WASM, install web deps, set up the API + SQLite DB
-just dev       # API :4010 + web :5173 together
+just setup   # build WASM, npm install, mix setup (creates api/.tmp/timbre_dev.db)
+just dev     # Phoenix on :4010 and Vite on :5173
 ```
 
-No Nix? Install the toolchain yourself — Elixir 1.18+, Node 22+, Rust via
-[rustup](https://rustup.rs) (bundles the wasm linker), plus
-[`wasm-pack`](https://rustwasm.github.io/wasm-pack/) and
-[`just`](https://github.com/casey/just) — then run the same `just` commands.
+Open http://localhost:5173. Both status dots in the header turn blue when
+the API and the WASM module are reachable. The microphone needs a secure
+context, which localhost is.
 
-Open http://localhost:5173 — when both status dots turn blue, the full stack
-(Phoenix API + Rust/WASM) is wired.
+## Tests and checks
 
-| Command          | What                                             |
-| ---------------- | ------------------------------------------------ |
-| `just setup`     | build WASM + install all deps                    |
-| `just dev`       | run API and web together                         |
-| `just api`       | Phoenix only (IEx-attached), :4010               |
-| `just web`       | Vite dev server only, :5173                      |
-| `just build-wasm`| recompile the Rust crate to WASM                 |
-| `just build`     | production build of web + API                    |
-| `just db-migrate`| run pending SQLite migrations                    |
-| `just test`      | Rust (`cargo test`) + Elixir (`mix test`) suites |
-| `just check`     | web typecheck + API format check                 |
+```bash
+just test    # cargo test (26) + mix test (35)
+just check   # tsc typecheck + mix format --check-formatted
+```
 
-Run `just --list` for everything else (`db-setup`, `db-gen-migration`, `db-reset`).
+Rust tests cover the WAV encoder and decoder (including an encode/decode
+round trip), and each effect against synthetic signals: the echo test places
+an impulse and asserts repeats at the expected samples and levels; the filter
+test asserts a sine at the cutoff comes out 3 dB down, which checks the
+coefficients and not just the direction. Elixir tests cover the WAV header
+parser, the recordings context including title uniqueness, and every API
+route through the real multipart path.
+
+## API
+
+| Method | Path | What |
+|---|---|---|
+| `GET` | `/api/recordings` | metadata list, newest first |
+| `POST` | `/api/recordings` | multipart: `file` (16-bit mono WAV), optional `title` |
+| `GET` | `/api/recordings/:id` | one recording's metadata |
+| `GET` | `/api/recordings/:id/audio` | the WAV bytes, served inline |
+| `DELETE` | `/api/recordings/:id` | remove it |
+| `GET` | `/healthz`, `/readyz` | liveness, readiness (pings the database) |
+
+Uploads that are not 16-bit mono PCM WAV are rejected with a 422 and the
+reason. The multipart limit is 100 MB, about seventeen minutes of audio.
+
+## Deploying
+
+The `Dockerfile` builds the WASM package, the Vite bundle and a Phoenix
+release in three stages and serves everything from one container: Phoenix
+serves `index.html` and the fingerprinted assets from `priv/static`. SQLite
+lives at `DATABASE_PATH` on a mounted volume, and migrations run at boot.
+
+```bash
+docker build -t timbre .
+docker run --rm -p 4010:4010 -v timbre_data:/data \
+  -e SECRET_KEY_BASE=$(openssl rand -base64 48) -e PHX_HOST=localhost timbre
+```
+
+The live instance is on Railway, deployed from this directory with the
+Railway CLI: `railway init`, `railway up`, a volume mounted at `/data`, and
+the variables `SECRET_KEY_BASE`, `DATABASE_PATH=/data/timbre.db`,
+`PHX_SERVER=true` and `PHX_HOST=<the generated domain>`. Railway supplies
+`PORT`. `fly.toml` and `render.yaml` describe the same container for Fly.io
+and Render; Fly needs a payment method on file to start a machine, and
+Render's free tier has no persistent disk.
+
+## Not built
+
+Part 3 and transcription. Live monitoring between participants,
+loudness normalisation, stereo, authentication and pagination were ruled out
+of scope from the start.
