@@ -26,6 +26,20 @@ defmodule Timbre.Recordings.Wav do
 
   def parse(_), do: {:error, "not a RIFF/WAVE file"}
 
+  @doc """
+  Wrap raw 16-bit mono PCM in a canonical 44-byte WAV header. The server-side
+  twin of the Rust encoder, used for the mixed output of a session.
+  """
+  @spec encode(binary(), pos_integer()) :: binary()
+  def encode(pcm, sample_rate) do
+    block_align = @channels * div(@bits, 8)
+    data_size = byte_size(pcm)
+
+    <<"RIFF", 36 + data_size::little-32, "WAVE", "fmt ", 16::little-32, @pcm::little-16,
+      @channels::little-16, sample_rate::little-32, sample_rate * block_align::little-32,
+      block_align::little-16, @bits::little-16, "data", data_size::little-32>> <> pcm
+  end
+
   # Stop as soon as both chunks are known; the data body itself is not read.
   defp walk(_rest, fmt, data_size) when is_map(fmt) and is_integer(data_size),
     do: {:ok, fmt, data_size}

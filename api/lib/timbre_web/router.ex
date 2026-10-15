@@ -17,6 +17,9 @@ defmodule TimbreWeb.Router do
     resources "/recordings", RecordingController, only: [:index, :show, :create, :delete]
     get "/recordings/:id/audio", RecordingController, :audio
 
+    post "/sessions", SessionController, :create
+    get "/sessions/:slug", SessionController, :show
+
     # Unknown API paths are JSON 404s, not the single page app.
     match :*, "/*path", PageController, :api_not_found
   end

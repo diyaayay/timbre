@@ -12,8 +12,10 @@ defmodule Timbre.Application do
       Timbre.Repo,
       {DNSCluster, query: Application.get_env(:timbre, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Timbre.PubSub},
-      # Start a worker by calling: Timbre.Worker.start_link(arg)
-      # {Timbre.Worker, arg},
+      TimbreWeb.Presence,
+      # Live sessions: one Server per open room, looked up by slug.
+      {Registry, keys: :unique, name: Timbre.Sessions.Registry},
+      {DynamicSupervisor, name: Timbre.Sessions.Supervisor, strategy: :one_for_one},
       # Start to serve requests, typically the last entry
       TimbreWeb.Endpoint
     ]
