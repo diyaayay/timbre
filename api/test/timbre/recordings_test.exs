@@ -20,12 +20,39 @@ defmodule Timbre.RecordingsTest do
       assert rec.data == wav
     end
 
-    test "fills in a title when none is given" do
+    test "numbers untitled takes from 1" do
       assert {:ok, rec} = Recordings.create_recording(%{"data" => wav()})
-      assert rec.title == "Untitled recording"
+      assert rec.title == "Recording 1"
 
+      # Whitespace counts as blank.
       assert {:ok, rec} = Recordings.create_recording(%{"title" => "   ", "data" => wav()})
-      assert rec.title == "Untitled recording"
+      assert rec.title == "Recording 2"
+    end
+
+    test "suffixes duplicate titles instead of rejecting them" do
+      titles =
+        for _ <- 1..3 do
+          {:ok, rec} = Recordings.create_recording(%{"title" => "take", "data" => wav()})
+          rec.title
+        end
+
+      assert titles == ["take", "take 2", "take 3"]
+    end
+
+    test "fills a gap left by a deleted suffix before going higher" do
+      {:ok, _} = Recordings.create_recording(%{"title" => "take", "data" => wav()})
+      {:ok, second} = Recordings.create_recording(%{"title" => "take", "data" => wav()})
+      {:ok, _} = Recordings.create_recording(%{"title" => "take", "data" => wav()})
+      {:ok, _} = Recordings.delete_recording(second)
+
+      {:ok, rec} = Recordings.create_recording(%{"title" => "take", "data" => wav()})
+      assert rec.title == "take 2"
+    end
+
+    test "a typed title that looks like a default does not collide with it" do
+      {:ok, _} = Recordings.create_recording(%{"title" => "Recording 1", "data" => wav()})
+      {:ok, rec} = Recordings.create_recording(%{"data" => wav()})
+      assert rec.title == "Recording 2"
     end
 
     test "rejects a missing body" do

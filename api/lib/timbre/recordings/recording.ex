@@ -11,7 +11,10 @@ defmodule Timbre.Recordings.Recording do
 
   @mime "audio/wav"
   @max_title 120
-  @default_title "Untitled recording"
+  @default_title "Recording"
+
+  @doc "The base used when no title is given; the context numbers it."
+  def default_title, do: @default_title
 
   schema "recordings" do
     field :title, :string
@@ -30,12 +33,13 @@ defmodule Timbre.Recordings.Recording do
     |> cast(attrs, [:title, :data])
     |> validate_required([:data])
     |> update_change(:title, &String.trim/1)
-    |> default_title()
+    |> put_default_title()
     |> validate_length(:title, max: @max_title)
+    |> unique_constraint(:title)
     |> put_wav_metadata()
   end
 
-  defp default_title(changeset) do
+  defp put_default_title(changeset) do
     case get_field(changeset, :title) do
       t when t in [nil, ""] -> put_change(changeset, :title, @default_title)
       _ -> changeset

@@ -25,11 +25,38 @@ defmodule Timbre.Recordings do
   @doc "One recording including its bytes. Raises if it does not exist."
   def get_recording!(id), do: Repo.get!(Recording, id)
 
-  @doc "Save a clip from `%{\"title\" => ..., \"data\" => wav_binary}`."
+  @doc """
+  Save a clip from `%{"title" => ..., "data" => wav_binary}`.
+
+  Titles are unique. A title that is already taken gets the first free
+  numeric suffix, so saving "take" three times yields "take", "take 2",
+  "take 3". Untitled takes are always numbered: "Recording 1",
+  "Recording 2". The unique index catches the rare race between the check
+  and the insert, which surfaces as a changeset error rather than a crash.
+  """
   def create_recording(attrs) do
-    %Recording{}
-    |> Recording.changeset(attrs)
-    |> Repo.insert()
+    changeset = Recording.changeset(%Recording{}, attrs)
+
+    # Only look for a free title once the bytes have passed validation;
+    # a rejected upload should not cost database round trips.
+    changeset =
+      if changeset.valid?,
+        do: Ecto.Changeset.update_change(changeset, :title, &unique_title/1),
+        else: changeset
+
+    Repo.insert(changeset)
+  end
+
+  defp unique_title(title) do
+    if title == Recording.default_title(),
+      do: first_free(title, 1, &"#{&1} #{&2}"),
+      else: first_free(title, 1, fn base, n -> if n == 1, do: base, else: "#{base} #{n}" end)
+  end
+
+  defp first_free(base, n, format) do
+    candidate = format.(base, n)
+    taken? = Repo.exists?(from r in Recording, where: r.title == ^candidate)
+    if taken?, do: first_free(base, n + 1, format), else: candidate
   end
 
   @doc "Remove a recording and its bytes."
