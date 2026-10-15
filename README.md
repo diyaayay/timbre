@@ -22,6 +22,11 @@ and effects applied to a plain take and to the session mix.
 > The app audio in the video was captured through OBS from Bluetooth
 > headphones and glitches slightly. The live URL plays cleanly.
 
+**Transcription**, added after the video: a session mix on the live site
+with its AI title, summary and transcript.
+
+![A recording on the live site showing the generated title, summary and transcript](demo/transcription.png)
+
 ## What it does
 
 - **Record.** An AudioWorklet captures the microphone as raw PCM at 48 kHz
