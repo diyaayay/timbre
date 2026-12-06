@@ -115,6 +115,48 @@ defmodule Timbre.MCP.ToolCallTest do
     end
   end
 
+  describe "transcribe_recording" do
+    test "starts the job and says how to read the result" do
+      rec = recording("spoken")
+
+      assert run("transcribe_recording", %{"id" => rec.id})["structuredContent"] == %{
+               "id" => rec.id,
+               "transcription_status" => "pending",
+               "next" => "call get_recording with this id to read the transcript when it is done"
+             }
+
+      await_background_jobs()
+
+      assert %{"transcription_status" => "done", "transcript" => "fake transcript of " <> _} =
+               run("get_recording", %{"id" => rec.id})["structuredContent"]
+    end
+
+    test "a second call while the first is running starts nothing new" do
+      rec = recording("spoken")
+
+      run("transcribe_recording", %{"id" => rec.id})
+      assert %{"isError" => false} = run("transcribe_recording", %{"id" => rec.id})
+
+      await_background_jobs()
+    end
+
+    test "an id with no recording is an error" do
+      assert error_text("transcribe_recording", %{"id" => 999_999}) =~
+               "no recording has id 999999"
+    end
+
+    test "says so when no speech model is configured" do
+      original = Application.fetch_env!(:timbre, Timbre.Transcription)
+      Application.put_env(:timbre, Timbre.Transcription, provider: Timbre.Transcription.Groq)
+      on_exit(fn -> Application.put_env(:timbre, Timbre.Transcription, original) end)
+
+      rec = recording("spoken")
+
+      assert error_text("transcribe_recording", %{"id" => rec.id}) ==
+               "transcription is not configured on this server"
+    end
+  end
+
   describe "arguments" do
     test "must be an object" do
       assert error_text("get_recording", [1]) == "arguments must be an object"

@@ -11,6 +11,7 @@ defmodule Timbre.MCP.ToolCall do
 
   alias Timbre.MCP.Tools
   alias Timbre.Recordings
+  alias Timbre.Transcription
 
   @doc """
   Run the named tool. Returns `{:ok, result}` with a `CallToolResult`, which
@@ -59,6 +60,26 @@ defmodule Timbre.MCP.ToolCall do
         generated_title: r.ai_title
       })
     end)
+  end
+
+  defp call("transcribe_recording", %{"id" => id}) do
+    if Transcription.available?() do
+      with_recording(Recordings.fetch_recording(id), id, fn recording ->
+        case Transcription.request(recording) do
+          {:ok, pending} ->
+            success(%{
+              id: pending.id,
+              transcription_status: pending.transcription_status,
+              next: "call get_recording with this id to read the transcript when it is done"
+            })
+
+          {:error, _changeset} ->
+            failure("the transcription could not be started")
+        end
+      end)
+    else
+      failure("transcription is not configured on this server")
+    end
   end
 
   defp call(name, _arguments), do: failure("#{name} is not available on this server")
