@@ -50,7 +50,9 @@ defmodule Timbre.Assistant.Tools do
       name: "normalize",
       description:
         "Scale the whole clip so its loudest sample reaches the target peak. " <>
-          "Makes a quiet recording louder without changing its character. Runs last.",
+          "Makes a quiet recording louder without changing its character. Runs last. " <>
+          "Use it only when the user asks for a change in level; it is not a " <>
+          "finishing step to add after other effects.",
       params: [
         {"target_peak", :float, 0.1, 1.0,
          "Peak level as a fraction of full scale. 0.95 is a good default."}
