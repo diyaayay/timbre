@@ -1,0 +1,52 @@
+defmodule Timbre.Assistant.GroqTest do
+  use ExUnit.Case, async: true
+
+  alias Timbre.Assistant.Groq
+
+  defp call(name, json),
+    do: %{"type" => "function", "function" => %{"name" => name, "arguments" => json}}
+
+  describe "parse_message/1" do
+    test "decodes each call's JSON arguments, in order" do
+      message = %{
+        "content" => nil,
+        "tool_calls" => [
+          call("low_pass", ~s({"cutoff_hz": 7000})),
+          call("normalize", ~s({"target_peak": 0.95}))
+        ]
+      }
+
+      assert Groq.parse_message(message) ==
+               {:ok,
+                %{
+                  calls: [
+                    %{name: "low_pass", arguments: %{"cutoff_hz" => 7000}},
+                    %{name: "normalize", arguments: %{"target_peak" => 0.95}}
+                  ],
+                  note: nil
+                }}
+    end
+
+    test "a plain-text answer has no calls and carries the text" do
+      assert Groq.parse_message(%{"content" => "  I cannot change the pitch.  "}) ==
+               {:ok, %{calls: [], note: "I cannot change the pitch."}}
+    end
+
+    test "arguments that are not JSON fail the whole reply" do
+      message = %{
+        "tool_calls" => [
+          call("normalize", ~s({"target_peak": 0.95})),
+          call("echo", "{delay_ms: 250")
+        ]
+      }
+
+      assert Groq.parse_message(message) ==
+               {:error, "the model returned arguments that are not JSON"}
+    end
+
+    test "a call without a function is malformed" do
+      assert Groq.parse_message(%{"tool_calls" => [%{"id" => "call_1"}]}) ==
+               {:error, "the model returned a malformed tool call"}
+    end
+  end
+end

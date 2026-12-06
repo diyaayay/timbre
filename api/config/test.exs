@@ -13,8 +13,9 @@ config :timbre, TimbreWeb.Endpoint,
   secret_key_base: "NSQjb4xXC/ukIOQDpFk+KhoVIMcM1vmGr7pEbBUrctGRgpGRABQnrB4FMVpjeGbh",
   server: false
 
-# Tests never reach the network: a fake provider from test/support.
+# Tests never reach the network: fake providers from test/support.
 config :timbre, Timbre.Transcription, provider: Timbre.Transcription.FakeProvider
+config :timbre, Timbre.Assistant, provider: Timbre.Assistant.FakeProvider
 
 # Print only warnings and errors during test
 config :logger, level: :warning

@@ -14,6 +14,9 @@ config :timbre,
 # Transcription backend. The key is read at runtime (config/runtime.exs).
 config :timbre, Timbre.Transcription, provider: Timbre.Transcription.Groq
 
+# The model that turns a described sound into effect settings.
+config :timbre, Timbre.Assistant, provider: Timbre.Assistant.Groq
+
 # Configure the endpoint
 config :timbre, TimbreWeb.Endpoint,
   url: [host: "localhost"],
