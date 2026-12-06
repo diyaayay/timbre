@@ -10,6 +10,8 @@ defmodule TimbreWeb.RecordingController do
   alias Timbre.Recordings
   alias Timbre.Recordings.Recording
 
+  plug TimbreWeb.Plugs.RateLimit, :transcribe when action == :transcribe
+
   action_fallback TimbreWeb.FallbackController
 
   def index(conn, _params) do

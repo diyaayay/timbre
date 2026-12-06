@@ -17,6 +17,13 @@ config :timbre, Timbre.Transcription, provider: Timbre.Transcription.Groq
 # The model that turns a described sound into effect settings.
 config :timbre, Timbre.Assistant, provider: Timbre.Assistant.Groq
 
+# Limits on the endpoints that call a model, as {requests, window in ms}.
+# The provider's free tier allows about 1,000 requests a day; a suggestion
+# takes two or three of them and a transcription two.
+config :timbre, TimbreWeb.Plugs.RateLimit,
+  suggest: [per_client: {5, :timer.minutes(1)}, total: {200, :timer.hours(24)}],
+  transcribe: [per_client: {3, :timer.minutes(1)}, total: {100, :timer.hours(24)}]
+
 # Configure the endpoint
 config :timbre, TimbreWeb.Endpoint,
   url: [host: "localhost"],

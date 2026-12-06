@@ -9,6 +9,8 @@ defmodule TimbreWeb.EffectController do
   alias Timbre.Assistant
   alias Timbre.Recordings
 
+  plug TimbreWeb.Plugs.RateLimit, :suggest when action == :suggest
+
   def suggest(conn, %{"recording_id" => id} = params) do
     if Assistant.available?() do
       recording = Recordings.get_recording!(id)
