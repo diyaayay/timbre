@@ -157,6 +157,89 @@ defmodule Timbre.MCP.ToolCallTest do
     end
   end
 
+  describe "suggest_effects" do
+    test "returns the effect settings, what the run cost and its id" do
+      rec = recording("hissy")
+
+      assert %{"isError" => false, "structuredContent" => structured} =
+               run("suggest_effects", %{"id" => rec.id, "instruction" => "less hiss, some echo"})
+
+      assert [
+               %{"effect" => "low_pass", "params" => %{"cutoff_hz" => 7000}},
+               %{"effect" => "echo"},
+               %{"effect" => "normalize"}
+             ] = structured["steps"]
+
+      assert structured["skipped"] == []
+      assert structured["note"] == "Set a low-pass filter, a light echo and normalize."
+
+      assert %{"turns" => 4, "prompt_tokens" => 400, "completion_tokens" => 40} =
+               structured["usage"]
+
+      assert is_integer(structured["id"])
+    end
+
+    test "logs the run like one made in the web app" do
+      rec = recording("hissy")
+
+      id =
+        run("suggest_effects", %{"id" => rec.id, "instruction" => "some echo"})
+        |> get_in(["structuredContent", "id"])
+
+      logged = Timbre.Suggestions.get_suggestion!(id)
+      assert logged.recording_id == rec.id
+      assert logged.instruction == "some echo"
+      assert logged.outcome == "ok"
+    end
+
+    test "a request no effect can meet is a result with no steps, not an error" do
+      rec = recording("fine")
+
+      assert %{"isError" => false, "structuredContent" => %{"steps" => [], "note" => note}} =
+               run("suggest_effects", %{"id" => rec.id, "instruction" => "nothing"})
+
+      assert note == "The clip needs no effect."
+    end
+
+    test "a failed model call is an error, and is logged" do
+      rec = recording("hissy")
+
+      assert error_text("suggest_effects", %{"id" => rec.id, "instruction" => "unreachable"}) ==
+               "the model call failed: provider returned 503: overloaded"
+
+      assert [%{outcome: "failed"}] = Timbre.Suggestions.list_suggestions()
+    end
+
+    test "the instruction must be a non-empty string within the limit" do
+      rec = recording("hissy")
+
+      call = fn instruction ->
+        error_text("suggest_effects", %{"id" => rec.id, "instruction" => instruction})
+      end
+
+      assert call.("   ") == "instruction must not be empty"
+      assert call.(42) == "instruction must be a string"
+      assert call.(String.duplicate("a", 501)) == "instruction must be at most 500 characters"
+      assert Timbre.Suggestions.list_suggestions() == []
+    end
+
+    test "an id with no recording is an error" do
+      assert error_text("suggest_effects", %{"id" => 999_999, "instruction" => "echo"}) =~
+               "no recording has id 999999"
+    end
+
+    test "says so when no model is configured" do
+      original = Application.fetch_env!(:timbre, Timbre.Assistant)
+      Application.put_env(:timbre, Timbre.Assistant, provider: Timbre.Assistant.Groq)
+      on_exit(fn -> Application.put_env(:timbre, Timbre.Assistant, original) end)
+
+      rec = recording("hissy")
+
+      assert error_text("suggest_effects", %{"id" => rec.id, "instruction" => "echo"}) ==
+               "effect suggestions are not configured on this server"
+    end
+  end
+
   describe "arguments" do
     test "must be an object" do
       assert error_text("get_recording", [1]) == "arguments must be an object"

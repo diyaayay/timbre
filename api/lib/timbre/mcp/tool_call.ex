@@ -9,8 +9,10 @@ defmodule Timbre.MCP.ToolCall do
   tool that does not exist is the caller's protocol error.
   """
 
+  alias Timbre.Assistant
   alias Timbre.MCP.Tools
   alias Timbre.Recordings
+  alias Timbre.Suggestions
   alias Timbre.Transcription
 
   @doc """
@@ -82,7 +84,28 @@ defmodule Timbre.MCP.ToolCall do
     end
   end
 
-  defp call(name, _arguments), do: failure("#{name} is not available on this server")
+  defp call("suggest_effects", %{"id" => id, "instruction" => instruction}) do
+    if Assistant.available?() do
+      with_recording(Recordings.fetch_recording(id), id, fn recording ->
+        {result, usage} = Assistant.run(recording, instruction)
+        # Logged like a suggestion made in the web app, so it can be reviewed.
+        logged = usage && Suggestions.record(recording, instruction, result, usage)
+
+        case result do
+          {:ok, plan} ->
+            success(plan |> Map.put(:id, logged && logged.id) |> Map.put(:usage, usage))
+
+          {:error, {:invalid, message}} ->
+            failure(message)
+
+          {:error, {:provider, message}} ->
+            failure("the model call failed: " <> message)
+        end
+      end)
+    else
+      failure("effect suggestions are not configured on this server")
+    end
+  end
 
   defp with_recording({:ok, recording}, _id, fun), do: fun.(recording)
 
