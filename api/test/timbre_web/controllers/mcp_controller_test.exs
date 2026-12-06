@@ -283,6 +283,36 @@ defmodule TimbreWeb.MCPControllerTest do
     end
   end
 
+  describe "origin_allowed?/2" do
+    alias TimbreWeb.MCPController
+
+    @allowed ["//app.example", "https://secure.example", "https://*.platform.example"]
+
+    test "matches a host with any scheme and port when the entry names none" do
+      assert MCPController.origin_allowed?("http://app.example", @allowed)
+      assert MCPController.origin_allowed?("https://app.example:8443", @allowed)
+    end
+
+    test "holds to the scheme when the entry names one" do
+      assert MCPController.origin_allowed?("https://secure.example", @allowed)
+      refute MCPController.origin_allowed?("http://secure.example", @allowed)
+    end
+
+    test "a wildcard covers subdomains and nothing that merely ends the same" do
+      assert MCPController.origin_allowed?("https://timbre-ab12.platform.example", @allowed)
+      refute MCPController.origin_allowed?("https://platform.example", @allowed)
+      refute MCPController.origin_allowed?("https://evilplatform.example", @allowed)
+      refute MCPController.origin_allowed?("https://platform.example.evil.test", @allowed)
+    end
+
+    test "refuses another host and anything that is not an origin" do
+      refute MCPController.origin_allowed?("https://app.example.evil.test", @allowed)
+      refute MCPController.origin_allowed?("null", @allowed)
+      refute MCPController.origin_allowed?("", @allowed)
+      refute MCPController.origin_allowed?("https://app.example", [])
+    end
+  end
+
   describe "the MCP-Protocol-Version header" do
     test "is not required, for clients that predate it", %{conn: conn} do
       assert json_response(rpc(conn, "tools/list"), 200)

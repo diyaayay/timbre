@@ -69,7 +69,7 @@ defmodule TimbreWeb.MCPController do
         conn
 
       [origin | _] ->
-        if URI.parse(origin).host in allowed_hosts() do
+        if origin_allowed?(origin, allowed_origins()) do
           conn
         else
           conn
@@ -80,9 +80,50 @@ defmodule TimbreWeb.MCPController do
     end
   end
 
-  defp allowed_hosts do
-    [TimbreWeb.Endpoint.config(:url)[:host], "localhost", "127.0.0.1", "::1"]
+  # The site's own address and the local machine, plus whatever the
+  # endpoint already accepts for its socket: in production that list names
+  # the platform's hostnames, which is where the site is really served when
+  # the configured host and the assigned one differ.
+  defp allowed_origins do
+    socket_origins =
+      case TimbreWeb.Endpoint.config(:check_origin) do
+        list when is_list(list) -> list
+        _ -> []
+      end
+
+    ["//" <> TimbreWeb.Endpoint.config(:url)[:host], "//localhost", "//127.0.0.1", "//[::1]"] ++
+      socket_origins
   end
+
+  @doc """
+  Whether `origin` matches one of `allowed`. An entry is a host with or
+  without a scheme, as in the endpoint's `check_origin`; a host that starts
+  with `*.` covers its subdomains. Ports are not compared.
+  """
+  def origin_allowed?(origin, allowed) do
+    case URI.parse(origin) do
+      %URI{host: host, scheme: scheme} when is_binary(host) and host != "" ->
+        Enum.any?(allowed, &matches?(URI.parse(&1), scheme, host))
+
+      _ ->
+        false
+    end
+  end
+
+  defp matches?(%URI{host: allowed_host, scheme: allowed_scheme}, scheme, host)
+       when is_binary(allowed_host) do
+    scheme_ok = allowed_scheme in [nil, scheme]
+
+    host_ok =
+      case allowed_host do
+        "*." <> suffix -> String.ends_with?(host, "." <> suffix)
+        exact -> host == exact
+      end
+
+    scheme_ok and host_ok
+  end
+
+  defp matches?(_allowed, _scheme, _host), do: false
 
   # Off unless a key is configured. This is a shared secret that keeps a
   # deployment private, not the protocol's own authorization, which is
