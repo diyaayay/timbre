@@ -1,19 +1,19 @@
 defmodule Timbre.Transcription.Groq do
   @moduledoc """
-  Groq's OpenAI-compatible API: Whisper for speech to text and a general
-  chat model for the title and summary. One key, `GROQ_API_KEY`, read at
-  runtime.
+  Groq as the transcription provider: Whisper for speech to text and a
+  general chat model for the title and summary.
   """
   @behaviour Timbre.Transcription.Provider
 
-  @base "https://api.groq.com/openai/v1"
+  alias Timbre.Groq
+
   @stt_model "whisper-large-v3-turbo"
   @llm_model "openai/gpt-oss-120b"
   # Groq rejects audio uploads above this; ~4 minutes of our WAV.
   @max_upload 25 * 1024 * 1024
 
   @impl true
-  def configured?, do: api_key() != nil
+  def configured?, do: Groq.configured?()
 
   @impl true
   def transcribe(wav) when byte_size(wav) > @max_upload,
@@ -26,9 +26,9 @@ defmodule Timbre.Transcription.Groq do
       response_format: "json"
     ]
 
-    case Req.post(req(), url: "/audio/transcriptions", form_multipart: form) do
+    case Req.post(Groq.req(), url: "/audio/transcriptions", form_multipart: form) do
       {:ok, %{status: 200, body: %{"text" => text}}} -> {:ok, String.trim(text)}
-      other -> {:error, describe(other)}
+      other -> {:error, Groq.describe(other)}
     end
   end
 
@@ -50,12 +50,12 @@ defmodule Timbre.Transcription.Groq do
       ]
     }
 
-    case Req.post(req(), url: "/chat/completions", json: body) do
+    case Req.post(Groq.req(), url: "/chat/completions", json: body) do
       {:ok, %{status: 200, body: %{"choices" => [%{"message" => %{"content" => json}} | _]}}} ->
         parse_summary(json)
 
       other ->
-        {:error, describe(other)}
+        {:error, Groq.describe(other)}
     end
   end
 
@@ -70,30 +70,4 @@ defmodule Timbre.Transcription.Groq do
         {:error, "the model did not return a title and summary"}
     end
   end
-
-  defp req do
-    Req.new(base_url: @base, auth: {:bearer, api_key()}, receive_timeout: 60_000, retry: false)
-  end
-
-  defp api_key do
-    case Application.get_env(:timbre, __MODULE__)[:api_key] do
-      key when is_binary(key) and key != "" -> key
-      _ -> nil
-    end
-  end
-
-  defp describe({:ok, %{status: status, body: body}}) do
-    detail =
-      case body do
-        %{"error" => %{"message" => m}} -> m
-        _ -> "unexpected response"
-      end
-
-    "provider returned #{status}: #{detail}"
-  end
-
-  defp describe({:error, %{__exception__: true} = e}),
-    do: "request failed: " <> Exception.message(e)
-
-  defp describe({:error, reason}), do: "request failed: #{inspect(reason)}"
 end
