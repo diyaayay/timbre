@@ -10,26 +10,38 @@ defmodule Timbre.AssistantTest do
   end
 
   describe "suggest_effects/2" do
-    test "returns the model's calls as steps in the order the effects run", %{recording: rec} do
-      assert {:ok, plan} = Assistant.suggest_effects(rec, "less hiss, a little echo")
-
-      assert plan.steps == [
-               %{effect: "low_pass", params: %{"cutoff_hz" => 7000}},
-               %{effect: "echo", params: %{"delay_ms" => 250, "feedback" => 0.3, "mix" => 0.25}},
-               %{effect: "normalize", params: %{"target_peak" => 0.95}}
-             ]
-
-      assert plan.skipped == []
-      assert plan.note == nil
+    test "collects one call per turn into steps in the order the effects run", %{recording: rec} do
+      assert Assistant.suggest_effects(rec, "less hiss, a little echo") ==
+               {:ok,
+                %{
+                  steps: [
+                    %{effect: "low_pass", params: %{"cutoff_hz" => 7000}},
+                    %{
+                      effect: "echo",
+                      params: %{"delay_ms" => 250, "feedback" => 0.3, "mix" => 0.25}
+                    },
+                    %{effect: "normalize", params: %{"target_peak" => 0.95}}
+                  ],
+                  skipped: [],
+                  note: "Set a low-pass filter, a light echo and normalize."
+                }}
     end
 
-    test "passes the clip's duration and sample rate to the model", %{recording: rec} do
-      assert {:ok, %{note: "1000 ms at 48000 Hz"}} = Assistant.suggest_effects(rec, "clip facts")
+    test "tells the model the clip's duration and sample rate", %{recording: rec} do
+      assert {:ok, %{note: note}} = Assistant.suggest_effects(rec, "clip facts")
+      assert note =~ "1.0 seconds of mono audio at 48000 Hz"
+      assert note =~ "Request: clip facts"
     end
 
     test "an answer with no calls is an empty plan with the model's note", %{recording: rec} do
       assert Assistant.suggest_effects(rec, "do nothing") ==
                {:ok, %{steps: [], skipped: [], note: "The clip needs no effect."}}
+    end
+
+    test "feeds each outcome back as the tool result, with the values used", %{recording: rec} do
+      # The delay is over the limit; the model must be told what was set.
+      assert {:ok, %{note: note}} = Assistant.suggest_effects(rec, "echo the result")
+      assert note == "ok: echo set with delay_ms=800, feedback=0.3, mix=0.25"
     end
 
     test "keeps the first filter and reports the second", %{recording: rec} do
@@ -51,6 +63,32 @@ defmodule Timbre.AssistantTest do
              ]
     end
 
+    test "a refused call the model then corrects is not reported", %{recording: rec} do
+      assert {:ok, plan} = Assistant.suggest_effects(rec, "corrects itself")
+
+      assert plan.steps == [
+               %{effect: "echo", params: %{"delay_ms" => 300, "feedback" => 0.5, "mix" => 0.4}}
+             ]
+
+      assert plan.skipped == []
+    end
+
+    test "calling the same effect again replaces the earlier values", %{recording: rec} do
+      assert {:ok, plan} = Assistant.suggest_effects(rec, "revises")
+      assert plan.steps == [%{effect: "low_pass", params: %{"cutoff_hz" => 7000}}]
+      assert plan.skipped == []
+    end
+
+    test "stops a model that never stops calling tools and keeps the plan", %{recording: rec} do
+      assert Assistant.suggest_effects(rec, "never stops") ==
+               {:ok,
+                %{
+                  steps: [%{effect: "normalize", params: %{"target_peak" => 0.9}}],
+                  skipped: [],
+                  note: nil
+                }}
+    end
+
     test "trims the instruction and rejects an empty or oversized one", %{recording: rec} do
       assert Assistant.suggest_effects(rec, "   ") ==
                {:error, {:invalid, "describe the sound you want"}}
@@ -64,9 +102,12 @@ defmodule Timbre.AssistantTest do
       assert message =~ "under 500 characters"
     end
 
-    test "a failed model call is a provider error", %{recording: rec} do
+    test "a failed model call is a provider error, on any turn", %{recording: rec} do
       assert Assistant.suggest_effects(rec, "unreachable") ==
                {:error, {:provider, "provider returned 503: overloaded"}}
+
+      assert Assistant.suggest_effects(rec, "fails midway") ==
+               {:error, {:provider, "provider returned 500: internal error"}}
     end
   end
 end

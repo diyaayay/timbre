@@ -26,7 +26,7 @@ defmodule TimbreWeb.EffectControllerTest do
                  %{"effect" => "normalize", "params" => %{"target_peak" => 0.95}}
                ],
                "skipped" => [],
-               "note" => nil
+               "note" => "Set a low-pass filter, a light echo and normalize."
              }
     end
 

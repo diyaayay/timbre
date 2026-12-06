@@ -4,16 +4,23 @@ defmodule Timbre.Assistant do
   effect settings.
 
   The model is offered the effects as tools (`Timbre.Assistant.Tools`) and
-  answers with tool calls. Nothing it returns is run here: each call is
-  checked, the valid ones become a plan, and the browser applies the plan to
-  the sliders where a person can see and change it before anything is
-  processed or saved.
+  works in a loop: it calls a tool, the call is checked, and the outcome goes
+  back to it as the tool's result, an acceptance with the values used or an
+  error it can correct. The loop ends when the model stops calling tools.
+
+  Nothing the model returns is run here. Accepted calls become a plan, and
+  the browser loads the plan into the sliders, where a person can see and
+  change it before anything is processed or saved.
   """
 
   alias Timbre.Assistant.Tools
   alias Timbre.Recordings.Recording
 
   @max_instruction 500
+
+  # One call per effect, room for a correction or two, and the closing turn.
+  # A model that is still calling tools after this is not converging.
+  @max_turns 8
 
   # The effect chain has one filter, one echo and one normalize stage, and
   # always runs them in this order.
@@ -25,6 +32,24 @@ defmodule Timbre.Assistant do
   }
   @order [:filter, :echo, :normalize]
 
+  @system """
+  You choose audio effects for a voice recording. The user describes the \
+  sound they want. Call the tools that achieve it, with parameters that fit \
+  the request. Call only what the request needs: do not add an effect the \
+  user did not ask for. The effects always run in this order: filter, echo, \
+  normalize.
+
+  Each tool result tells you whether the effect was set. After a result, \
+  call the next tool the request needs. If a result is an error, correct \
+  the call or leave that effect out. When everything the request needs is \
+  set, stop calling tools and reply with one short sentence saying what you \
+  set and anything you could not do.
+
+  If the request needs no effect, or asks for something these tools cannot \
+  do (changing pitch or speed, trimming, removing a voice), call no tool and \
+  say so in one short sentence.
+  """
+
   def provider, do: Application.fetch_env!(:timbre, __MODULE__)[:provider]
 
   @doc "Whether the configured provider has its credentials."
@@ -33,16 +58,19 @@ defmodule Timbre.Assistant do
   @doc """
   Ask the model for effects that achieve `instruction` on `recording`.
 
-  Returns the plan: `steps` in the order they run, `skipped` for calls that
-  could not be used and why, and `note` for anything the model said in text.
-  `{:error, {:invalid, message}}` means the request itself was unusable;
-  `{:error, {:provider, message}}` means the model call failed.
+  Returns the plan: `steps` in the order they run, `skipped` for effects the
+  model asked for that could not be used and why, and `note` for what it
+  said at the end. `{:error, {:invalid, message}}` means the request itself
+  was unusable; `{:error, {:provider, message}}` means a model call failed.
   """
   def suggest_effects(%Recording{} = recording, instruction) do
-    with {:ok, instruction} <- check_instruction(instruction),
-         clip = %{duration_ms: recording.duration_ms, sample_rate: recording.sample_rate},
-         {:ok, %{calls: calls, note: note}} <- ask(instruction, clip) do
-      {:ok, Map.put(plan(calls), :note, note)}
+    with {:ok, instruction} <- check_instruction(instruction) do
+      messages = [
+        %{role: "system", content: @system},
+        %{role: "user", content: user_message(instruction, recording)}
+      ]
+
+      loop(messages, %{taken: %{}, refused: []}, 1)
     end
   end
 
@@ -60,40 +88,93 @@ defmodule Timbre.Assistant do
 
   defp check_instruction(_), do: {:error, {:invalid, "describe the sound you want"}}
 
-  defp ask(instruction, clip) do
-    case provider().suggest_effects(instruction, clip) do
-      {:ok, _} = ok -> ok
-      {:error, reason} -> {:error, {:provider, reason}}
+  # Only facts about the clip go to the model, never its transcript: speech
+  # in a recording is content, and must not be able to steer the tool calls.
+  defp user_message(instruction, recording) do
+    seconds = Float.round(recording.duration_ms / 1000, 1)
+
+    "The clip is #{seconds} seconds of mono audio at #{recording.sample_rate} Hz.\n\n" <>
+      "Request: " <> instruction
+  end
+
+  defp loop(messages, state, turn) do
+    case provider().next_turn(messages) do
+      {:error, reason} ->
+        {:error, {:provider, reason}}
+
+      {:ok, %{calls: [], note: note}} ->
+        {:ok, plan(state, note)}
+
+      {:ok, %{calls: calls, note: note}} ->
+        {results, state} = Enum.map_reduce(calls, state, &apply_call/2)
+
+        if turn >= @max_turns do
+          {:ok, plan(state, nil)}
+        else
+          loop(messages ++ [assistant_message(calls, note) | results], state, turn + 1)
+        end
     end
   end
 
-  @doc """
-  Build a plan from raw tool calls. A call that fails its check, or asks for
-  a stage another call already took, is listed under `skipped` with the
-  reason instead of failing the plan: the rest is still useful.
-  """
-  def plan(calls) do
-    {taken, skipped} =
-      Enum.reduce(calls, {%{}, []}, fn %{name: name, arguments: arguments}, {taken, skipped} ->
-        with {:ok, step} <- Tools.to_step(name, arguments),
-             slot = Map.fetch!(@slots, step.effect),
-             :ok <- free(taken, slot) do
-          {Map.put(taken, slot, step), skipped}
-        else
-          {:error, reason} -> {taken, [%{effect: to_string(name), reason: reason} | skipped]}
-        end
-      end)
+  # Check one call, record the outcome, and phrase it as the tool's result.
+  defp apply_call(%{id: id, name: name, arguments: arguments}, state) do
+    {content, state} =
+      with {:ok, step} <- Tools.to_step(name, arguments),
+           :ok <- stage_free(state.taken, step) do
+        {"ok: " <> describe(step), put_in(state.taken[slot(step)], step)}
+      else
+        {:error, reason} ->
+          refusal = %{effect: to_string(name), reason: reason}
+          {"error: " <> reason, %{state | refused: [refusal | state.refused]}}
+      end
 
+    {%{role: "tool", tool_call_id: id, content: content}, state}
+  end
+
+  # The same effect again is the model revising its choice; a different
+  # effect for a stage that is taken cannot be combined with the first.
+  defp stage_free(taken, step) do
+    case taken[slot(step)] do
+      nil -> :ok
+      %{effect: effect} when effect == step.effect -> :ok
+      %{effect: effect} -> {:error, "#{effect} already uses the #{slot(step)} stage"}
+    end
+  end
+
+  defp slot(step), do: Map.fetch!(@slots, step.effect)
+
+  # The values after range checks, so the model knows what was really set.
+  defp describe(step) do
+    values = Enum.map_join(step.params, ", ", fn {name, value} -> "#{name}=#{value}" end)
+    "#{step.effect} set with #{values}"
+  end
+
+  defp assistant_message(calls, note) do
     %{
-      steps: for(slot <- @order, step = taken[slot], do: step),
-      skipped: Enum.reverse(skipped)
+      role: "assistant",
+      content: note,
+      tool_calls:
+        for call <- calls do
+          %{
+            id: call.id,
+            type: "function",
+            function: %{name: call.name, arguments: Jason.encode!(call.arguments)}
+          }
+        end
     }
   end
 
-  defp free(taken, slot) do
-    case taken do
-      %{^slot => %{effect: effect}} -> {:error, "#{effect} already uses the #{slot} stage"}
-      _ -> :ok
-    end
+  defp plan(state, note) do
+    steps = for stage <- @order, step = state.taken[stage], do: step
+    set = MapSet.new(steps, & &1.effect)
+
+    # A call that was refused and then corrected is not worth reporting.
+    skipped =
+      state.refused
+      |> Enum.reject(&MapSet.member?(set, &1.effect))
+      |> Enum.uniq_by(& &1.effect)
+      |> Enum.reverse()
+
+    %{steps: steps, skipped: skipped, note: note}
   end
 end

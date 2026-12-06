@@ -3,8 +3,13 @@ defmodule Timbre.Assistant.GroqTest do
 
   alias Timbre.Assistant.Groq
 
-  defp call(name, json),
-    do: %{"type" => "function", "function" => %{"name" => name, "arguments" => json}}
+  defp call(name, json) do
+    %{
+      "id" => "call_" <> name,
+      "type" => "function",
+      "function" => %{"name" => name, "arguments" => json}
+    }
+  end
 
   describe "parse_message/1" do
     test "decodes each call's JSON arguments, in order" do
@@ -20,8 +25,12 @@ defmodule Timbre.Assistant.GroqTest do
                {:ok,
                 %{
                   calls: [
-                    %{name: "low_pass", arguments: %{"cutoff_hz" => 7000}},
-                    %{name: "normalize", arguments: %{"target_peak" => 0.95}}
+                    %{id: "call_low_pass", name: "low_pass", arguments: %{"cutoff_hz" => 7000}},
+                    %{
+                      id: "call_normalize",
+                      name: "normalize",
+                      arguments: %{"target_peak" => 0.95}
+                    }
                   ],
                   note: nil
                 }}
