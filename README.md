@@ -31,16 +31,12 @@ are not persisted across restarts).
 
 ## Demo
 
-A four minute video is in the repo at
-[`demo/timbre-demo.mp4`](demo/timbre-demo.mp4). It shows record and save,
-duplicate titles getting a suffix, a session joined from a laptop and a
-phone with both people talking, the mix played back, and effects applied to
-a plain take and to the session mix. Transcription was added after the
-video; the screenshot above shows it.
-
-> [!NOTE]
-> The app audio in the video was captured through OBS from Bluetooth
-> headphones and glitches slightly.
+A narrated video of five minutes 40 seconds is in the repo at
+[`demo/timbre-demo.mp4`](demo/timbre-demo.mp4), recorded on the live site.
+It shows the website, recording and saving a take, its transcript with the
+generated title and summary, effects set by hand, a typed request turned
+into effect settings by the model, the MCP docs, and a walk through the
+shared session screens.
 
 A second, 28 second video shows an agent using the app over MCP:
 [`demo/agent-session.mp4`](demo/agent-session.mp4). The agent finds a
