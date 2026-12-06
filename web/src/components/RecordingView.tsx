@@ -105,7 +105,7 @@ export function RecordingView({
         durationMs={recording.duration_ms}
         label={withEffects ? 'waveform with effects' : 'waveform of the recording'}
       >
-        {tab === 'effects' && (
+        {(tab === 'effects' || processed) && (
           <div
             role="group"
             aria-label="Which version to play"
@@ -143,7 +143,9 @@ export function RecordingView({
         ))}
       </nav>
 
-      {tab === 'effects' ? (
+      {/* Both panels stay mounted: the effect settings survive a look at the
+          transcript, and a transcription in progress keeps being polled. */}
+      <div hidden={tab !== 'effects'}>
         <EffectsPanel
           recording={recording}
           clip={clip}
@@ -151,9 +153,10 @@ export function RecordingView({
           onSaved={onSaved}
           onProcessed={setProcessed}
         />
-      ) : (
+      </div>
+      <div hidden={tab !== 'transcript'}>
         <Transcription recording={recording} enabled={canTranscribe} onUpdated={onUpdated} />
-      )}
+      </div>
     </>
   )
 }
