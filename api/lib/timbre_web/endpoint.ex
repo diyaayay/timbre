@@ -11,7 +11,7 @@ defmodule TimbreWeb.Endpoint do
     same_site: "Lax"
   ]
 
-  # Part 3: participants stream PCM over channels on this socket.
+  # Session participants stream PCM over channels on this socket.
   socket "/socket", TimbreWeb.UserSocket, websocket: true, longpoll: false
 
   # Serve at "/" the static files from "priv/static" directory.

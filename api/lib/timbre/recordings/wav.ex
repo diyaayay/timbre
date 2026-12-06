@@ -2,7 +2,7 @@ defmodule Timbre.Recordings.Wav do
   @moduledoc """
   Reads the header of a RIFF/WAVE file and derives the facts the API stores:
   sample rate and duration. Only 16-bit mono integer PCM is accepted, because
-  that is the one format the browser produces and the Part 3 mixer consumes.
+  that is the one format the browser produces and the session mixer consumes.
 
   The header is a sequence of chunks, each `<<id::4-bytes, size::little-32,
   body::size-bytes>>`. We walk them until we have seen `fmt ` and `data`, so

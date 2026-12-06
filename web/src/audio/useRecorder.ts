@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { wasmReady } from '../lib/wasm'
 import workletUrl from './recorder-worklet.js?url'
 
-// Everything downstream (the WASM effects, the Part 3 mixer) assumes this.
+// Everything downstream (the WASM effects, the session mixer) assumes this.
 // The browser resamples the microphone to it for us.
 export const SAMPLE_RATE = 48_000
 

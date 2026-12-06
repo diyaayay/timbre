@@ -56,7 +56,7 @@ if config_env() == :prod do
 
   config :timbre, TimbreWeb.Endpoint,
     url: [host: host, port: 443, scheme: "https"],
-    # Channels (Part 3) check the Origin header. Accept the configured host
+    # Channels check the Origin header. Accept the configured host
     # and the platform hostnames, so a custom domain and the platform URL
     # both work without a redeploy.
     check_origin: [

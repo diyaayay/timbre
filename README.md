@@ -1,31 +1,39 @@
 # timbre
 
+[![ci](https://github.com/diyaayay/timbre/actions/workflows/ci.yml/badge.svg)](https://github.com/diyaayay/timbre/actions/workflows/ci.yml)
+
 A voice recorder built on Elixir/Phoenix, React and Rust compiled to
-WebAssembly. Record a clip in the
-browser, save it to SQLite through a Phoenix JSON API, play it back, and run
-audio effects on it in the browser with Rust.
+WebAssembly. Record a clip in the browser, save it to SQLite through a
+Phoenix JSON API, play it back, and run audio effects on it in the browser
+with Rust. Several people can also join a shared session and have their
+microphones mixed into one recording on the server.
 
-**Status.** All three parts are complete and deployed: Part 1 (record and
-save), Part 2 (four WASM effects), Part 3 (shared sessions mixed on the
-server).
+![A saved recording with its generated title, summary and transcript](demo/transcription.png)
 
-Deployed at **https://timbre-production-10c5.up.railway.app** (Railway, one
-container, SQLite on a persistent volume).
+## Contents
 
-**Demo video**, four minutes: [watch on Google Drive](https://drive.google.com/file/d/1LePB8KiBN1a-c3H89uF6e2g_-N3LSERm/view?usp=sharing)
-or open [`demo/timbre-demo.mp4`](demo/timbre-demo.mp4) in the repo. It
-shows record and save, duplicate titles getting a suffix, a session joined
-from a laptop and a phone with both people talking, the mix played back,
-and effects applied to a plain take and to the session mix.
+- [Demo](#demo)
+- [What it does](#what-it-does)
+- [Stack](#stack)
+- [Design in short](#design-in-short)
+- [Running locally](#running-locally)
+- [Tests and checks](#tests-and-checks)
+- [API](#api)
+- [Deploying](#deploying)
+- [Out of scope](#out-of-scope)
+
+## Demo
+
+A four minute video is in the repo at
+[`demo/timbre-demo.mp4`](demo/timbre-demo.mp4). It shows record and save,
+duplicate titles getting a suffix, a session joined from a laptop and a
+phone with both people talking, the mix played back, and effects applied to
+a plain take and to the session mix. Transcription was added after the
+video; the screenshot above shows it.
 
 > [!NOTE]
 > The app audio in the video was captured through OBS from Bluetooth
-> headphones and glitches slightly. The live URL plays cleanly.
-
-**Transcription**, added after the video: a session mix on the live site
-with its AI title, summary and transcript.
-
-![A recording on the live site showing the generated title, summary and transcript](demo/transcription.png)
+> headphones and glitches slightly.
 
 ## What it does
 
@@ -49,9 +57,9 @@ with its AI title, summary and transcript.
   Save the result as a new recording. All DSP runs in Rust via WASM; the
   original is never modified.
 - **Transcribe.** One action on a saved recording sends the audio to Groq's
-  Whisper for a transcript, then to Llama for a title and a short summary,
-  in a background job the page polls. Needs `GROQ_API_KEY`; without it the
-  button is hidden and the endpoint answers 503.
+  Whisper for a transcript, then to an LLM on Groq for a title and a short
+  summary, in a background job the page polls. Needs `GROQ_API_KEY`; without
+  it the button is hidden and the endpoint answers 503.
 - **Sessions.** Start a shared session and send the link. Everyone who joins
   streams their microphone to the server over a Phoenix Channel as 16-bit
   PCM frames; Presence shows who is in the room. Any participant presses
@@ -59,6 +67,15 @@ with its AI title, summary and transcript.
   started, sums them, saves the result as a recording, and plays it to the
   room. One link is one take; the mixed screen offers a fresh link for the
   next one.
+
+## Stack
+
+| Layer | What | Where |
+|---|---|---|
+| API | Phoenix 1.8 JSON API, Channels and Presence, Ecto on SQLite | `api/` |
+| Web | React, Vite and Tailwind; a client of the API with no server logic | `web/` |
+| DSP | Rust compiled to WebAssembly with `wasm-pack` | `web/crates/timbre_kit/` |
+| Tooling | Nix flake for the toolchain, `just` for commands, GitHub Actions for CI | `flake.nix`, `justfile`, `.github/` |
 
 ## Design in short
 
@@ -90,7 +107,7 @@ context, which localhost is.
 ## Tests and checks
 
 ```bash
-just test    # cargo test (27) + mix test (51)
+just test    # cargo test + mix test
 just check   # tsc typecheck + mix format --check-formatted
 ```
 
@@ -133,15 +150,16 @@ docker run --rm -p 4010:4010 -v timbre_data:/data \
   -e SECRET_KEY_BASE=$(openssl rand -base64 48) -e PHX_HOST=localhost timbre
 ```
 
-The live instance is on Railway, deployed from this directory with the
+I have run it on Railway, deployed from this directory with the
 Railway CLI: `railway init`, `railway up`, a volume mounted at `/data`, and
 the variables `SECRET_KEY_BASE`, `DATABASE_PATH=/data/timbre.db`,
 `PHX_SERVER=true`, `PHX_HOST=<the generated domain>` and, for transcription,
-`GROQ_API_KEY`. Railway supplies `PORT`. `fly.toml` and `render.yaml` describe the same container for Fly.io
-and Render; Fly needs a payment method on file to start a machine, and
-Render's free tier has no persistent disk.
+`GROQ_API_KEY`. Railway supplies `PORT`. `fly.toml` and `render.yaml`
+describe the same container for Fly.io and Render; Fly needs a payment
+method on file to start a machine, and Render's free tier has no persistent
+disk.
 
-## Not built
+## Out of scope
 
 Live monitoring between participants, loudness normalisation, stereo,
 authentication and pagination were ruled out of scope from the start.
