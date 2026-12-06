@@ -10,6 +10,7 @@ defmodule Timbre.MCP.ToolCall do
   """
 
   alias Timbre.Assistant
+  alias Timbre.Effects
   alias Timbre.MCP.Tools
   alias Timbre.RateLimit
   alias Timbre.Recordings
@@ -34,9 +35,13 @@ defmodule Timbre.MCP.ToolCall do
     end
   end
 
-  # The tools that call a model share their limits with the web routes that
-  # do the same work, so an agent and a browser draw on one allowance.
-  @buckets %{"transcribe_recording" => :transcribe, "suggest_effects" => :suggest}
+  # The tools that cost something share their limits with the web routes
+  # that do the same work, so an agent and a browser draw on one allowance.
+  @buckets %{
+    "transcribe_recording" => :transcribe,
+    "suggest_effects" => :suggest,
+    "apply_effects" => :apply
+  }
 
   defp within_limit(name, client) do
     with {:ok, bucket} <- Map.fetch(@buckets, name),
@@ -124,6 +129,34 @@ defmodule Timbre.MCP.ToolCall do
     end
   end
 
+  defp call("apply_effects", %{"id" => id, "steps" => steps} = arguments) do
+    if Effects.available?() do
+      with_recording(Recordings.fetch_recording(id), id, fn recording ->
+        case Effects.apply_to(recording, steps, title: arguments["title"]) do
+          {:ok, created} ->
+            {:ok, applied} = Effects.chain(steps)
+
+            success(%{
+              id: created.id,
+              title: created.title,
+              duration_ms: created.duration_ms,
+              sample_rate: created.sample_rate,
+              source_id: recording.id,
+              applied: applied
+            })
+
+          {:error, {:invalid, message}} ->
+            failure(message)
+
+          {:error, {:failed, message}} ->
+            failure("the effects could not be applied: " <> message)
+        end
+      end)
+    else
+      failure("effects are not available on this server")
+    end
+  end
+
   defp with_recording({:ok, recording}, _id, fun), do: fun.(recording)
 
   defp with_recording({:error, :not_found}, id, _fun),
@@ -142,7 +175,9 @@ defmodule Timbre.MCP.ToolCall do
   defp failure(message), do: %{content: [%{type: "text", text: message}], isError: true}
 
   # The schemas here use only what this checks: required keys, no others,
-  # integers within bounds and strings with length bounds.
+  # integers within bounds, strings with length bounds and lists with a
+  # length range. What is inside a list of steps is checked by
+  # `Timbre.Effects`, where the rules for effects live.
   defp check(_schema, arguments) when not is_map(arguments),
     do: {:error, "arguments must be an object"}
 
@@ -187,6 +222,22 @@ defmodule Timbre.MCP.ToolCall do
 
       value > Map.get(property, :maximum, value) ->
         {:error, "is too large to be an id"}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp value_ok(value, %{type: "array"} = property) do
+    cond do
+      not is_list(value) ->
+        {:error, "must be a list"}
+
+      length(value) < property.minItems ->
+        {:error, "must not be empty"}
+
+      length(value) > property.maxItems ->
+        {:error, "must have at most #{property.maxItems} items"}
 
       true ->
         :ok

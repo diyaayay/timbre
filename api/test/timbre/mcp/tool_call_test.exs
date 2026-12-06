@@ -240,6 +240,101 @@ defmodule Timbre.MCP.ToolCallTest do
     end
   end
 
+  describe "apply_effects" do
+    @normalize [%{"effect" => "normalize", "params" => %{"target_peak" => 0.9}}]
+
+    test "saves a new recording and reports what was applied" do
+      rec = recording("take")
+
+      assert %{"isError" => false, "structuredContent" => structured} =
+               run("apply_effects", %{"id" => rec.id, "steps" => @normalize})
+
+      assert %{
+               "id" => new_id,
+               "title" => "take (effects)",
+               "duration_ms" => 1000,
+               "sample_rate" => 48_000,
+               "source_id" => source_id,
+               "applied" => [%{"effect" => "normalize", "params" => %{"target_peak" => 0.9}}]
+             } = structured
+
+      assert source_id == rec.id
+      assert new_id != rec.id
+      assert Recordings.get_recording!(rec.id).data == rec.data
+      assert <<"RIFF", _::binary>> = Recordings.get_recording!(new_id).data
+    end
+
+    test "takes the steps suggest_effects returned, and a title" do
+      rec = recording("hissy")
+
+      steps =
+        run("suggest_effects", %{"id" => rec.id, "instruction" => "less hiss, some echo"})
+        |> get_in(["structuredContent", "steps"])
+
+      assert %{"title" => "cleaned", "applied" => applied} =
+               run("apply_effects", %{"id" => rec.id, "steps" => steps, "title" => "cleaned"})
+               |> Map.fetch!("structuredContent")
+
+      assert Enum.map(applied, & &1["effect"]) == ~w(low_pass echo normalize)
+    end
+
+    test "reports the values used after range checks" do
+      rec = recording("take")
+      steps = [%{"effect" => "low_pass", "params" => %{"cutoff_hz" => 99_999}}]
+
+      assert [%{"params" => %{"cutoff_hz" => 16_000}}] =
+               run("apply_effects", %{"id" => rec.id, "steps" => steps})
+               |> get_in(["structuredContent", "applied"])
+    end
+
+    test "unusable steps are an error the model can act on, and save nothing" do
+      rec = recording("take")
+      call = fn steps -> error_text("apply_effects", %{"id" => rec.id, "steps" => steps}) end
+
+      assert call.([]) == "steps must not be empty"
+      assert call.("normalize") == "steps must be a list"
+      assert call.(List.duplicate(hd(@normalize), 4)) == "steps must have at most 3 items"
+      assert call.([%{"effect" => "reverb", "params" => %{}}]) == ~s(unknown effect "reverb")
+      assert call.(@normalize ++ @normalize) == "normalize is listed twice"
+
+      assert call.([
+               %{"effect" => "high_pass", "params" => %{"cutoff_hz" => 100}},
+               %{"effect" => "low_pass", "params" => %{"cutoff_hz" => 8000}}
+             ]) == "high_pass already uses the filter stage"
+
+      assert length(Recordings.list_recordings()) == 1
+    end
+
+    test "an unusable title is an error" do
+      rec = recording("take")
+
+      assert error_text("apply_effects", %{"id" => rec.id, "steps" => @normalize, "title" => " "}) ==
+               "title must not be empty"
+
+      assert error_text("apply_effects", %{
+               "id" => rec.id,
+               "steps" => @normalize,
+               "title" => String.duplicate("a", 121)
+             }) == "title must be at most 120 characters"
+    end
+
+    test "an id with no recording is an error" do
+      assert error_text("apply_effects", %{"id" => 999_999, "steps" => @normalize}) =~
+               "no recording has id 999999"
+    end
+
+    test "says so when the effects command is not installed" do
+      original = Application.fetch_env!(:timbre, Timbre.Effects)
+      Application.put_env(:timbre, Timbre.Effects, binary: "/nonexistent/timbre-fx")
+      on_exit(fn -> Application.put_env(:timbre, Timbre.Effects, original) end)
+
+      rec = recording("take")
+
+      assert error_text("apply_effects", %{"id" => rec.id, "steps" => @normalize}) ==
+               "effects are not available on this server"
+    end
+  end
+
   describe "arguments" do
     test "must be an object" do
       assert error_text("get_recording", [1]) == "arguments must be an object"

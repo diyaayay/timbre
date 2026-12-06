@@ -5,7 +5,7 @@ defmodule Timbre.MCP.ToolsTest do
 
   test "lists the tools in a fixed order" do
     assert Enum.map(Tools.list(), & &1.name) ==
-             ~w(list_recordings get_recording transcribe_recording suggest_effects)
+             ~w(list_recordings get_recording transcribe_recording suggest_effects apply_effects)
   end
 
   test "every tool has what the protocol requires and a closed object schema" do
@@ -20,21 +20,29 @@ defmodule Timbre.MCP.ToolsTest do
       assert schema.additionalProperties == false
 
       properties = Map.get(schema, :properties, %{})
-      required = Map.get(schema, :required, [])
-
-      assert Enum.sort(required) ==
-               properties |> Map.keys() |> Enum.map(&to_string/1) |> Enum.sort()
+      names = properties |> Map.keys() |> Enum.map(&to_string/1)
+      assert Map.get(schema, :required, []) -- names == []
 
       for {_name, property} <- properties do
-        assert property.type in ["integer", "string"]
+        assert property.type in ["integer", "string", "array"]
         assert property.description != ""
       end
     end
   end
 
-  test "marks only the tool that writes as not read-only" do
+  test "marks the tools that write as not read-only" do
     writers = for tool <- Tools.list(), not tool.annotations.readOnlyHint, do: tool.name
-    assert writers == ["transcribe_recording"]
+    assert writers == ["transcribe_recording", "apply_effects"]
+  end
+
+  test "only the title of a new recording is optional" do
+    optional =
+      for tool <- Tools.list(),
+          name <- Map.keys(Map.get(tool.inputSchema, :properties, %{})),
+          to_string(name) not in Map.get(tool.inputSchema, :required, []),
+          do: {tool.name, name}
+
+    assert optional == [{"apply_effects", :title}]
   end
 
   test "marks the tools that call an outside model as open-world" do

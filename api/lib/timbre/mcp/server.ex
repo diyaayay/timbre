@@ -19,8 +19,10 @@ defmodule Timbre.MCP.Server do
   @instructions """
   Timbre is a voice recorder. Use list_recordings to find a recording, \
   get_recording to read its transcript and summary, transcribe_recording to \
-  create them, and suggest_effects to turn a described sound into effect \
-  settings. No tool returns or changes audio.\
+  create them, suggest_effects to turn a described sound into effect \
+  settings, and apply_effects to apply settings and save the result as a new \
+  recording. No tool returns audio or alters the audio of a recording that \
+  exists.\
   """
 
   @doc "The protocol revisions this server speaks, newest first."

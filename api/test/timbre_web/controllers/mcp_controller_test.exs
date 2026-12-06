@@ -41,7 +41,7 @@ defmodule TimbreWeb.MCPControllerTest do
 
       assert response(initialized, 202) == ""
 
-      assert %{"result" => %{"tools" => [_, _, _, _]}} =
+      assert %{"result" => %{"tools" => [_, _, _, _, _]}} =
                json_response(rpc(conn, "tools/list", nil, 2), 200)
 
       called = rpc(conn, "tools/call", %{name: "list_recordings", arguments: %{}}, 3)
@@ -195,6 +195,18 @@ defmodule TimbreWeb.MCPControllerTest do
 
       assert %{"isError" => false} =
                call_tool(conn, "suggest_effects", %{id: rec.id, instruction: "echo"})
+    end
+
+    test "applying effects is limited too", %{conn: conn, recording: rec} do
+      original = Application.fetch_env!(:timbre, Timbre.RateLimit)
+      limits = [per_client: {1, 3_600_000}, total: {10_000, 60_000}]
+      Application.put_env(:timbre, Timbre.RateLimit, Keyword.put(original, :apply, limits))
+
+      conn = from(conn, unique_ip())
+      arguments = %{id: rec.id, steps: [%{effect: "normalize", params: %{target_peak: 0.9}}]}
+
+      assert %{"isError" => false} = call_tool(conn, "apply_effects", arguments)
+      assert %{"isError" => true} = call_tool(conn, "apply_effects", arguments)
     end
 
     test "the tools that only read are not limited", %{conn: conn, recording: rec} do

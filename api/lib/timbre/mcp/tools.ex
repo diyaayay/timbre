@@ -69,8 +69,8 @@ defmodule Timbre.MCP.Tools do
         "Turn a plain-language description of a sound (\"cut the hiss and add " <>
           "a light echo\") into settings for Timbre's effects: a high-pass or " <>
           "low-pass filter, an echo and peak normalisation. Returns the " <>
-          "settings only. It does not change or create any audio: effects are " <>
-          "applied in the Timbre web app.",
+          "settings as a list of steps and changes no audio; pass the steps " <>
+          "to apply_effects to hear the result.",
       inputSchema: %{
         type: "object",
         properties: %{
@@ -86,6 +86,56 @@ defmodule Timbre.MCP.Tools do
         additionalProperties: false
       },
       annotations: %{readOnlyHint: true, openWorldHint: true}
+    },
+    %{
+      name: "apply_effects",
+      title: "Apply audio effects",
+      description:
+        "Apply effects to a recording and save the result as a new recording; " <>
+          "the original is left as it was. Takes steps in the shape " <>
+          "suggest_effects returns, so its steps can be passed straight in, or " <>
+          "write them by hand: high_pass or low_pass with cutoff_hz (40 to " <>
+          "16000), echo with delay_ms (40 to 800), feedback (0 to 0.9) and mix " <>
+          "(0 to 1), normalize with target_peak (0.1 to 1). At most one filter, " <>
+          "one echo and one normalize; they always run in that order. Returns " <>
+          "the new recording's id.",
+      inputSchema: %{
+        type: "object",
+        properties: %{
+          id: @recording_id,
+          steps: %{
+            type: "array",
+            minItems: 1,
+            maxItems: 3,
+            description: "The effects to apply, each with its parameters.",
+            items: %{
+              type: "object",
+              properties: %{
+                effect: %{type: "string", enum: ~w(high_pass low_pass echo normalize)},
+                params: %{type: "object"}
+              },
+              required: ["effect", "params"]
+            }
+          },
+          title: %{
+            type: "string",
+            minLength: 1,
+            maxLength: 120,
+            description:
+              "A title for the new recording. Without one, the original's " <>
+                "title is used with \"(effects)\" added."
+          }
+        },
+        required: ["id", "steps"],
+        additionalProperties: false
+      },
+      # Adds a recording; never changes or removes one.
+      annotations: %{
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false
+      }
     }
   ]
 

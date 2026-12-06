@@ -57,7 +57,7 @@ defmodule Timbre.MCP.ServerTest do
       assert %{"result" => %{"tools" => tools} = result} = call("tools/list")
 
       assert Enum.map(tools, & &1["name"]) ==
-               ~w(list_recordings get_recording transcribe_recording suggest_effects)
+               ~w(list_recordings get_recording transcribe_recording suggest_effects apply_effects)
 
       assert %{"inputSchema" => %{"type" => "object"}, "description" => _} = hd(tools)
       refute Map.has_key?(result, "nextCursor")
