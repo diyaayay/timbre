@@ -76,6 +76,10 @@ test:
 eval *args:
     cd api && mix timbre.eval {{args}}
 
+# Show logged effect suggestions and their ratings: `just suggestions --rating down`.
+suggestions *args:
+    cd api && mix timbre.suggestions {{args}}
+
 # The full static gate: Rust fmt + clippy, web typecheck, API format check.
 check:
     cd web/crates/timbre_kit && cargo fmt --check && cargo clippy --all-targets -- -D warnings
