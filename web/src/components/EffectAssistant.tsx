@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { enabledEffects, settingsFromPlan, type EffectSettings } from '../audio/effects'
-import { suggestEffects, type EffectPlan } from '../lib/api'
+import { rateSuggestion, suggestEffects, type EffectPlan, type Rating } from '../lib/api'
 import { Button } from './Button'
 
 type Props = {
@@ -19,6 +19,7 @@ export function EffectAssistant({ recordingId, disabled, onSettings }: Props) {
   const [busy, setBusy] = useState(false)
   const [plan, setPlan] = useState<EffectPlan | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [rating, setRating] = useState<Rating | null>(null)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
@@ -26,6 +27,7 @@ export function EffectAssistant({ recordingId, disabled, onSettings }: Props) {
     setBusy(true)
     setError(null)
     setPlan(null)
+    setRating(null)
     try {
       const fresh = await suggestEffects(recordingId, instruction)
       setPlan(fresh)
@@ -35,6 +37,18 @@ export function EffectAssistant({ recordingId, disabled, onSettings }: Props) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
+    }
+  }
+
+  // Shown as chosen at once; put back if the server did not take it.
+  const rate = async (id: number, next: Rating) => {
+    const previous = rating
+    setRating(next)
+    try {
+      await rateSuggestion(id, next)
+    } catch (err) {
+      setRating(previous)
+      setError(err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -72,6 +86,32 @@ export function EffectAssistant({ recordingId, disabled, onSettings }: Props) {
             Left out {s.effect}: {s.reason}.
           </p>
         ))}
+        {plan && (
+          <div className="flex items-center gap-3 pt-1 text-mute">
+            <span>
+              {plan.usage.turns} model {plan.usage.turns === 1 ? 'turn' : 'turns'},{' '}
+              {(plan.usage.prompt_tokens + plan.usage.completion_tokens).toLocaleString()} tokens,{' '}
+              {(plan.usage.duration_ms / 1000).toFixed(1)} s
+            </span>
+            {plan.id !== null && (
+              <span className="flex items-center gap-1">
+                {(['up', 'down'] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={rating === value}
+                    onClick={() => rate(plan.id!, value)}
+                    className={`rounded border px-2 py-0.5 ${
+                      rating === value ? 'border-ink text-ink' : 'border-hairline hover:text-ink'
+                    }`}
+                  >
+                    {value === 'up' ? 'Helpful' : 'Not helpful'}
+                  </button>
+                ))}
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

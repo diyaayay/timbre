@@ -62,11 +62,17 @@ export type EffectStep =
 
 // `steps` are in the order the effects run. `skipped` lists anything the
 // model asked for that the server refused, with the reason.
+// `id` names the logged run so it can be rated; null if it was not logged.
+// `usage` is what the run cost: model turns, tokens and wall-clock time.
 export type EffectPlan = {
+  id: number | null
   steps: EffectStep[]
   skipped: { effect: string; reason: string }[]
   note: string | null
+  usage: { turns: number; prompt_tokens: number; completion_tokens: number; duration_ms: number }
 }
+
+export type Rating = 'up' | 'down'
 
 export async function suggestEffects(id: number, instruction: string): Promise<EffectPlan> {
   const res = await fetch(`/api/recordings/${id}/effects/suggest`, {
@@ -76,6 +82,15 @@ export async function suggestEffects(id: number, instruction: string): Promise<E
   })
   await assertOk(res)
   return ((await res.json()) as Envelope<EffectPlan>).data
+}
+
+export async function rateSuggestion(id: number, rating: Rating): Promise<void> {
+  const res = await fetch(`/api/suggestions/${id}/rating`, {
+    method: 'PUT',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ rating }),
+  })
+  await assertOk(res)
 }
 
 export async function deleteRecording(id: number): Promise<void> {
