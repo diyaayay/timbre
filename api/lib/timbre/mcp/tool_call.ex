@@ -114,8 +114,15 @@ defmodule Timbre.MCP.ToolCall do
         logged = usage && Suggestions.record(recording, instruction, result, usage)
 
         case result do
+          # Named for what it is: a bare `id` beside recording ids reads as
+          # another recording.
           {:ok, plan} ->
-            success(plan |> Map.put(:id, logged && logged.id) |> Map.put(:usage, usage))
+            success(
+              plan
+              |> Map.put(:recording_id, recording.id)
+              |> Map.put(:suggestion_id, logged && logged.id)
+              |> Map.put(:usage, usage)
+            )
 
           {:error, {:invalid, message}} ->
             failure(message)

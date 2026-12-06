@@ -176,7 +176,9 @@ defmodule Timbre.MCP.ToolCallTest do
       assert %{"turns" => 4, "prompt_tokens" => 400, "completion_tokens" => 40} =
                structured["usage"]
 
-      assert is_integer(structured["id"])
+      assert structured["recording_id"] == rec.id
+      assert is_integer(structured["suggestion_id"])
+      refute Map.has_key?(structured, "id")
     end
 
     test "logs the run like one made in the web app" do
@@ -184,7 +186,7 @@ defmodule Timbre.MCP.ToolCallTest do
 
       id =
         run("suggest_effects", %{"id" => rec.id, "instruction" => "some echo"})
-        |> get_in(["structuredContent", "id"])
+        |> get_in(["structuredContent", "suggestion_id"])
 
       logged = Timbre.Suggestions.get_suggestion!(id)
       assert logged.recording_id == rec.id
