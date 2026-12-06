@@ -6,6 +6,7 @@ import { ThemeToggle } from '../components/ThemeToggle'
 import { paths } from '../lib/navigate'
 
 export const REPO = 'https://github.com/diyaayay/timbre'
+export const AUTHOR = { name: 'Diya Solanki', github: 'https://github.com/diyaayay' }
 
 /** Where this deployment's MCP endpoint is, so the examples are copy-ready. */
 export const mcpUrl = () => `${window.location.origin}/mcp`
@@ -37,7 +38,13 @@ export function SiteLayout({ children }: { children: ReactNode }) {
       <main>{children}</main>
       <footer className="border-t border-hairline">
         <div className="mx-auto flex max-w-[1120px] flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-mute sm:px-8">
-          <p>timbre · Elixir/Phoenix, React, Rust</p>
+          <p>
+            timbre · a personal project by{' '}
+            <a href={AUTHOR.github} className="text-body underline hover:text-ink">
+              {AUTHOR.name}
+            </a>{' '}
+            · Elixir/Phoenix, React, Rust
+          </p>
           <div className="flex flex-wrap items-center gap-6">
             <Link to={paths.agents} className="inline-flex min-h-11 items-center hover:text-ink">
               For agents

@@ -2,7 +2,7 @@ import { buttonClass } from '../components/Button'
 import { Link } from '../components/Link'
 import { paths } from '../lib/navigate'
 import { Code } from './Code'
-import { Band, eyebrow, h2, mcpUrl, SiteLayout } from './SiteLayout'
+import { AUTHOR, Band, eyebrow, h2, mcpUrl, REPO, SiteLayout } from './SiteLayout'
 
 const features = [
   [
@@ -66,19 +66,45 @@ const trust = [
   ],
 ]
 
+// Measured, not targets. The eval and usage figures are from runs against
+// Groq's openai/gpt-oss-120b in December 2026; the README has the detail.
+const measured = [
+  {
+    figure: '14 of 14',
+    label: 'eval cases passed on the latest run against the real model. The first run passed 12.',
+    path: 'api/lib/timbre/assistant/eval.ex',
+  },
+  {
+    figure: '3 turns, 1.6 s',
+    label: 'for a typical suggestion, at about 2,700 tokens. Every run is logged with its cost.',
+    path: 'api/lib/timbre/assistant.ex',
+  },
+  {
+    figure: '263 + 41',
+    label: 'Elixir and Rust tests, run on every push with the formatter and linters.',
+    path: '.github/workflows/ci.yml',
+  },
+  {
+    figure: '1 crate, 2 builds',
+    label: 'The effects compile to WebAssembly for the browser and to a native command for the server.',
+    path: 'web/crates/timbre_kit',
+  },
+]
+
 export function Home() {
   const config = JSON.stringify({ mcpServers: { timbre: { type: 'http', url: mcpUrl() } } }, null, 2)
   return (
     <SiteLayout>
       <section className="mx-auto flex max-w-[1120px] flex-wrap items-center gap-10 px-4 pt-12 pb-10 sm:gap-14 sm:px-8 sm:pt-24 sm:pb-18">
         <div className="flex min-w-0 flex-1 basis-[440px] flex-col gap-6">
-          <p className={eyebrow}>Voice recorder · MCP server · open source</p>
+          <p className={eyebrow}>An ordinary app, made usable by agents</p>
           <h1 className="font-display text-[clamp(36px,7vw,60px)] leading-[1.05] font-semibold tracking-tight">
             A voice recorder your agent can use.
           </h1>
           <p className="max-w-[520px] text-lg text-body sm:text-[19px]">
-            Record in the browser, transcribe, and describe the sound you want in plain words.
-            Everything a person can do in the app, an agent can do over the Model Context Protocol.
+            Timbre is a small recorder built to show one thing end to end: how to put a model
+            inside a product, and how to open that product to agents over the Model Context
+            Protocol.
           </p>
           <div className="flex flex-wrap gap-3">
             <Link to={paths.app} className={buttonClass('accent', 'min-h-12 px-5')}>
@@ -110,24 +136,6 @@ export function Home() {
           </div>
         </div>
       </section>
-
-      <Band id="product" className="flex flex-col gap-10">
-        <div className="flex max-w-[640px] flex-col gap-3">
-          <h2 className={h2}>What it does</h2>
-          <p className="text-body">
-            One audio format end to end: mono 48 kHz 16-bit WAV. The browser captures it, Rust
-            encodes it, Phoenix stores it in SQLite.
-          </p>
-        </div>
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {features.map(([title, body]) => (
-            <div key={title} className="flex flex-col gap-2.5 rounded-xl border border-hairline p-6">
-              <h3 className="text-lg font-semibold">{title}</h3>
-              <p className="text-[15px] text-body">{body}</p>
-            </div>
-          ))}
-        </div>
-      </Band>
 
       <Band tint className="flex flex-col gap-10">
         <div className="flex flex-wrap items-end justify-between gap-5">
@@ -182,6 +190,19 @@ export function Home() {
           <h2 className={h2}>Built to be trusted with a model</h2>
           <p className="text-body">What a model returns is treated like any other untrusted input.</p>
         </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {measured.map((m) => (
+            <a
+              key={m.figure}
+              href={`${REPO}/tree/main/${m.path}`}
+              className="flex flex-col gap-2 rounded-xl border border-hairline bg-canvas-soft p-5 transition hover:border-hairline-strong"
+            >
+              <span className="font-display text-2xl font-semibold text-ink">{m.figure}</span>
+              <span className="text-sm text-body">{m.label}</span>
+              <span className="mt-auto pt-1 font-mono text-xs break-all text-link">{m.path}</span>
+            </a>
+          ))}
+        </div>
         <div className="grid gap-x-14 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
           {trust.map(([title, body]) => (
             <div key={title} className="flex flex-col gap-2">
@@ -189,6 +210,44 @@ export function Home() {
               <p className="text-[15px] text-body">{body}</p>
             </div>
           ))}
+        </div>
+      </Band>
+      <Band id="product" className="flex flex-col gap-10">
+        <div className="flex max-w-[640px] flex-col gap-3">
+          <h2 className={h2}>What it does</h2>
+          <p className="text-body">
+            One audio format end to end: mono 48 kHz 16-bit WAV. The browser captures it, Rust
+            encodes it, Phoenix stores it in SQLite.
+          </p>
+        </div>
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {features.map(([title, body]) => (
+            <div key={title} className="flex flex-col gap-2.5 rounded-xl border border-hairline p-6">
+              <h3 className="text-lg font-semibold">{title}</h3>
+              <p className="text-[15px] text-body">{body}</p>
+            </div>
+          ))}
+        </div>
+      </Band>
+
+      <Band tint className="flex flex-wrap items-start justify-between gap-8">
+        <div className="flex max-w-[640px] flex-col gap-3">
+          <h2 className={h2}>About this project</h2>
+          <p className="text-body">
+            Timbre is a personal project by {AUTHOR.name}. A voice recorder is not a new idea, and
+            that is the point: the domain is small enough to build completely, so the work goes
+            into what is hard about shipping a model in a product. That means checking what the
+            model returns, measuring it with evals, tracking what it costs, limiting what it can
+            spend, and giving agents tools that fail in ways they can recover from.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <a href={REPO} className={buttonClass('primary', 'min-h-12 px-5')}>
+            Read the code
+          </a>
+          <a href={AUTHOR.github} className={buttonClass('ghost', 'min-h-12 px-5')}>
+            {AUTHOR.name} on GitHub
+          </a>
         </div>
       </Band>
     </SiteLayout>
