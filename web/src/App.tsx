@@ -13,6 +13,7 @@ export default function App() {
   const [wasmOk, setWasmOk] = useState(false)
   const [apiOk, setApiOk] = useState(false)
   const [canTranscribe, setCanTranscribe] = useState(false)
+  const [canSuggest, setCanSuggest] = useState(false)
   const [recordings, setRecordings] = useState<Recording[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -22,8 +23,9 @@ export default function App() {
     fetch('/healthz')
       .then(async (r) => {
         setApiOk(r.ok)
-        const body = (await r.json()) as { transcription?: boolean }
+        const body = (await r.json()) as { transcription?: boolean; assistant?: boolean }
         setCanTranscribe(body.transcription === true)
+        setCanSuggest(body.assistant === true)
       })
       .catch(() => setApiOk(false))
   }, [])
@@ -94,6 +96,7 @@ export default function App() {
               onDeleted={(id) => setRecordings((list) => list.filter((r) => r.id !== id))}
               onSaved={(r) => setRecordings((list) => [r, ...list])}
               canTranscribe={canTranscribe}
+              canSuggest={canSuggest}
               onUpdated={replaceRecording}
             />
           </section>

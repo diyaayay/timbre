@@ -10,10 +10,12 @@ import {
 import { audioUrl, uploadRecording, type Recording } from '../lib/api'
 import { wasmReady } from '../lib/wasm'
 import { Button } from './Button'
+import { EffectAssistant } from './EffectAssistant'
 import { Waveform } from './Waveform'
 
 type Props = {
   recording: Recording
+  canSuggest: boolean
   onSaved: (recording: Recording) => void
   onClose: () => void
 }
@@ -27,7 +29,7 @@ type Processed = { samples: Float32Array; wav: Uint8Array; url: string }
  * the original. "Save" uploads the processed bytes as a new recording; the
  * original is never modified.
  */
-export function EffectsPanel({ recording, onSaved, onClose }: Props) {
+export function EffectsPanel({ recording, canSuggest, onSaved, onClose }: Props) {
   const [source, setSource] = useState<Source | null>(null)
   const [settings, setSettings] = useState<EffectSettings>(defaultSettings)
   const [processed, setProcessed] = useState<Processed | null>(null)
@@ -123,6 +125,17 @@ export function EffectsPanel({ recording, onSaved, onClose }: Props) {
           Close
         </button>
       </div>
+
+      {canSuggest && (
+        <EffectAssistant
+          recordingId={recording.id}
+          disabled={busy !== null}
+          onSettings={(suggested) => {
+            setSettings(suggested)
+            setProcessed(null)
+          }}
+        />
+      )}
 
       <div className="grid gap-4 sm:grid-cols-3">
         <fieldset className="space-y-2">

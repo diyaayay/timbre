@@ -8,6 +8,7 @@ type Props = {
   recordings: Recording[]
   loading: boolean
   canTranscribe: boolean
+  canSuggest: boolean
   onDeleted: (id: number) => void
   onSaved: (recording: Recording) => void
   onUpdated: (recording: Recording) => void
@@ -17,6 +18,7 @@ export function RecordingList({
   recordings,
   loading,
   canTranscribe,
+  canSuggest,
   onDeleted,
   onSaved,
   onUpdated,
@@ -72,7 +74,12 @@ export function RecordingList({
             </div>
             <Transcription recording={r} enabled={canTranscribe} onUpdated={onUpdated} />
             {openId === r.id && (
-              <EffectsPanel recording={r} onSaved={onSaved} onClose={() => setOpenId(null)} />
+              <EffectsPanel
+                recording={r}
+                canSuggest={canSuggest}
+                onSaved={onSaved}
+                onClose={() => setOpenId(null)}
+              />
             )}
           </li>
         ))}

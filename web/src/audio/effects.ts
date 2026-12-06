@@ -1,3 +1,4 @@
+import type { EffectStep } from '../lib/api'
 import type { Kit } from '../lib/wasm'
 
 export type FilterKind = 'none' | 'lowpass' | 'highpass'
@@ -42,6 +43,34 @@ export function applyEffects(
   if (s.echo) out = kit.echo(out, sampleRate, s.delayMs, s.feedback, s.mix)
   if (s.normalize) out = kit.normalize(out, s.targetPeak)
   return out
+}
+
+/**
+ * Settings for a suggested plan. The plan is the whole answer, so an effect
+ * it does not mention is switched off rather than left as it was.
+ */
+export function settingsFromPlan(steps: EffectStep[]): EffectSettings {
+  const s: EffectSettings = { ...defaultSettings, filter: 'none', echo: false, normalize: false }
+  for (const step of steps) {
+    switch (step.effect) {
+      case 'high_pass':
+      case 'low_pass':
+        s.filter = step.effect === 'high_pass' ? 'highpass' : 'lowpass'
+        s.cutoffHz = step.params.cutoff_hz
+        break
+      case 'echo':
+        s.echo = true
+        s.delayMs = step.params.delay_ms
+        s.feedback = step.params.feedback
+        s.mix = step.params.mix
+        break
+      case 'normalize':
+        s.normalize = true
+        s.targetPeak = step.params.target_peak
+        break
+    }
+  }
+  return s
 }
 
 export function enabledEffects(s: EffectSettings): string[] {

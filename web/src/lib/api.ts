@@ -55,6 +55,29 @@ export async function transcribeRecording(id: number): Promise<Recording> {
   return ((await res.json()) as Envelope<Recording>).data
 }
 
+export type EffectStep =
+  | { effect: 'high_pass' | 'low_pass'; params: { cutoff_hz: number } }
+  | { effect: 'echo'; params: { delay_ms: number; feedback: number; mix: number } }
+  | { effect: 'normalize'; params: { target_peak: number } }
+
+// `steps` are in the order the effects run. `skipped` lists anything the
+// model asked for that the server refused, with the reason.
+export type EffectPlan = {
+  steps: EffectStep[]
+  skipped: { effect: string; reason: string }[]
+  note: string | null
+}
+
+export async function suggestEffects(id: number, instruction: string): Promise<EffectPlan> {
+  const res = await fetch(`/api/recordings/${id}/effects/suggest`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ instruction }),
+  })
+  await assertOk(res)
+  return ((await res.json()) as Envelope<EffectPlan>).data
+}
+
 export async function deleteRecording(id: number): Promise<void> {
   await assertOk(await fetch(`/api/recordings/${id}`, { method: 'DELETE' }))
 }
