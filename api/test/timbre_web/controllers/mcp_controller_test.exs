@@ -207,6 +207,51 @@ defmodule TimbreWeb.MCPControllerTest do
     end
   end
 
+  describe "with an API key configured" do
+    setup do
+      Application.put_env(:timbre, :mcp_api_key, "test-key-for-mcp")
+      on_exit(fn -> Application.delete_env(:timbre, :mcp_api_key) end)
+    end
+
+    test "a request with the key is served", %{conn: conn} do
+      conn = conn |> put_req_header("authorization", "Bearer test-key-for-mcp") |> rpc("ping")
+      assert json_response(conn, 200) == %{"jsonrpc" => "2.0", "id" => 1, "result" => %{}}
+    end
+
+    test "a request without it, or with another, is a 401 that asks for one", %{conn: conn} do
+      for headers <- [
+            [],
+            [{"authorization", "Bearer wrong-key"}],
+            [{"authorization", "Bearer "}],
+            [{"authorization", "test-key-for-mcp"}],
+            [{"authorization", "Basic dGVzdDp0ZXN0"}]
+          ] do
+        conn = Enum.reduce(headers, conn, fn {k, v}, acc -> put_req_header(acc, k, v) end)
+        conn = rpc(conn, "tools/list")
+
+        assert %{"error" => %{"message" => "A valid API key is required"}} =
+                 json_response(conn, 401)
+
+        assert get_resp_header(conn, "www-authenticate") == ["Bearer"]
+        refute conn.resp_body =~ "test-key-for-mcp"
+      end
+    end
+
+    test "the key guards every method, and nothing but /mcp", %{conn: conn} do
+      assert json_response(get(conn, ~p"/mcp"), 401)
+      assert json_response(get(conn, ~p"/api/recordings"), 200)
+    end
+  end
+
+  describe "without an API key configured" do
+    test "an empty value counts as none", %{conn: conn} do
+      Application.put_env(:timbre, :mcp_api_key, "")
+      on_exit(fn -> Application.delete_env(:timbre, :mcp_api_key) end)
+
+      assert json_response(rpc(conn, "ping"), 200)
+    end
+  end
+
   describe "other methods" do
     test "are 405 with the method that is allowed", %{conn: conn} do
       for request <- [&get/2, &delete/2, &put/2] do

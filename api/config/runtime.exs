@@ -24,6 +24,9 @@ end
 # controls are hidden; everything else works.
 config :timbre, Timbre.Groq, api_key: System.get_env("GROQ_API_KEY")
 
+# Optional: when set, /mcp requires `Authorization: Bearer <this value>`.
+config :timbre, :mcp_api_key, System.get_env("MCP_API_KEY")
+
 # runtime.exs loads after dev.exs and is the source of truth for the port.
 # Default 4010; override with PORT in prod.
 config :timbre, TimbreWeb.Endpoint,

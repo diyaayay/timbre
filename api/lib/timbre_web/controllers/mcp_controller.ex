@@ -16,6 +16,7 @@ defmodule TimbreWeb.MCPController do
   alias TimbreWeb.Plugs.RateLimit
 
   plug :check_origin
+  plug :check_api_key
   plug :check_protocol_version
 
   def handle(conn, _params) do
@@ -81,6 +82,36 @@ defmodule TimbreWeb.MCPController do
 
   defp allowed_hosts do
     [TimbreWeb.Endpoint.config(:url)[:host], "localhost", "127.0.0.1", "::1"]
+  end
+
+  # Off unless a key is configured. This is a shared secret that keeps a
+  # deployment private, not the protocol's own authorization, which is
+  # OAuth and would need an authorization server.
+  defp check_api_key(conn, _opts) do
+    case Application.get_env(:timbre, :mcp_api_key) do
+      key when is_binary(key) and key != "" ->
+        if authorized?(conn, key), do: conn, else: unauthorized(conn)
+
+      _ ->
+        conn
+    end
+  end
+
+  # Compared in constant time, so the response time does not reveal how
+  # much of a guess was right.
+  defp authorized?(conn, key) do
+    case get_req_header(conn, "authorization") do
+      ["Bearer " <> given | _] -> Plug.Crypto.secure_compare(given, key)
+      _ -> false
+    end
+  end
+
+  defp unauthorized(conn) do
+    conn
+    |> put_resp_header("www-authenticate", "Bearer")
+    |> put_status(:unauthorized)
+    |> json(JsonRpc.error(nil, :invalid_request, "A valid API key is required"))
+    |> halt()
   end
 
   # Sent by clients on every request after the handshake. A client that

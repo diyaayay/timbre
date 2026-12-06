@@ -26,3 +26,6 @@ services:
       # Optional. Without it the Transcribe button is hidden.
       - key: GROQ_API_KEY
         sync: false
+      # Optional. When set, /mcp requires this value as a bearer token.
+      - key: MCP_API_KEY
+        sync: false
