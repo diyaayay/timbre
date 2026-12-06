@@ -12,8 +12,6 @@ on the server.
 **Live demo:** https://timbre-tx9u.onrender.com (demo instance; recordings
 are not persisted across restarts).
 
-![A saved recording with its generated title, summary and transcript](demo/transcription.png)
-
 ## Contents
 
 - [Demo](#demo)
