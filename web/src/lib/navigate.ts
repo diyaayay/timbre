@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 
 /**
- * Two pages do not justify a router. `navigate` pushes a history entry and
+ * A handful of pages do not justify a router. `navigate` pushes a history entry and
  * notifies `usePath`, so moving between the home page and a session is a
  * re-render, not a reload, and the back button works.
  */
@@ -20,6 +20,37 @@ export function usePath(): string {
   return path
 }
 
-export function sessionSlugFrom(path: string): string | null {
-  return path.match(/^\/s\/([A-Za-z0-9_-]+)$/)?.[1] ?? null
+export type Route =
+  | { page: 'home' }
+  | { page: 'agents' }
+  | { page: 'docs' }
+  | { page: 'app' }
+  | { page: 'record' }
+  | { page: 'recording'; id: number; tab: 'effects' | 'transcript' }
+  | { page: 'session'; slug: string }
+  | { page: 'missing' }
+
+export const paths = {
+  home: '/',
+  agents: '/agents',
+  docs: '/docs',
+  app: '/app',
+  record: '/app/new',
+  recording: (id: number, tab: 'effects' | 'transcript' = 'effects') =>
+    tab === 'effects' ? `/app/r/${id}` : `/app/r/${id}/transcript`,
+  session: (slug: string) => `/s/${slug}`,
+}
+
+export function routeFrom(path: string): Route {
+  const clean = path.length > 1 ? path.replace(/\/+$/, '') : path
+  if (clean === '/') return { page: 'home' }
+  if (clean === '/agents') return { page: 'agents' }
+  if (clean === '/docs') return { page: 'docs' }
+  if (clean === '/app') return { page: 'app' }
+  if (clean === '/app/new') return { page: 'record' }
+  const rec = clean.match(/^\/app\/r\/(\d{1,15})(\/transcript)?$/)
+  if (rec) return { page: 'recording', id: Number(rec[1]), tab: rec[2] ? 'transcript' : 'effects' }
+  const session = clean.match(/^\/s\/([A-Za-z0-9_-]+)$/)
+  if (session) return { page: 'session', slug: session[1] }
+  return { page: 'missing' }
 }

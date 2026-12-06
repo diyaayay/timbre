@@ -1,33 +1,31 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Button } from './components/Button'
-import { Recorder } from './components/Recorder'
-import { RecordingList } from './components/RecordingList'
+import { AppShell } from './components/AppShell'
+import { buttonClass } from './components/Button'
+import { Link } from './components/Link'
+import { armRecorder, Recorder } from './components/Recorder'
+import { RecordingView } from './components/RecordingView'
 import { SessionPage } from './components/SessionPage'
-import { ThemeToggle } from './components/ThemeToggle'
-import { createSession, listRecordings, type Recording } from './lib/api'
-import { navigate, sessionSlugFrom, usePath } from './lib/navigate'
-import { wasmReady } from './lib/wasm'
+import { listRecordings, type Recording } from './lib/api'
+import { navigate, paths, routeFrom, usePath } from './lib/navigate'
 
+/**
+ * The recorder app: everything under /app and /s. Holds the list of
+ * recordings, which the sidebar and every screen share.
+ */
 export default function App() {
-  const sessionSlug = sessionSlugFrom(usePath())
-  const [wasmOk, setWasmOk] = useState(false)
-  const [apiOk, setApiOk] = useState(false)
-  const [canTranscribe, setCanTranscribe] = useState(false)
-  const [canSuggest, setCanSuggest] = useState(false)
+  const route = routeFrom(usePath())
+  const [status, setStatus] = useState({ transcription: false, suggestions: false })
   const [recordings, setRecordings] = useState<Recording[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
-    wasmReady.then(() => setWasmOk(true)).catch(() => setWasmOk(false))
     fetch('/healthz')
       .then(async (r) => {
-        setApiOk(r.ok)
         const body = (await r.json()) as { transcription?: boolean; assistant?: boolean }
-        setCanTranscribe(body.transcription === true)
-        setCanSuggest(body.assistant === true)
+        setStatus({ transcription: body.transcription === true, suggestions: body.assistant === true })
       })
-      .catch(() => setApiOk(false))
+      .catch(() => setStatus({ transcription: false, suggestions: false }))
   }, [])
 
   const refresh = useCallback(async () => {
@@ -41,102 +39,103 @@ export default function App() {
     }
   }, [])
 
-  const replaceRecording = useCallback(
+  // Reload on every move between screens, so a session's mix, or a recording
+  // an agent just made over MCP, shows up without a manual refresh.
+  const where = route.page === 'recording' ? `recording:${route.id}` : route.page
+  useEffect(() => {
+    void refresh()
+    // A new screen starts at its top; switching tabs within one does not move.
+    window.scrollTo(0, 0)
+  }, [where, refresh])
+
+  const replace = useCallback(
     (fresh: Recording) => setRecordings((list) => list.map((r) => (r.id === fresh.id ? fresh : r))),
     [],
   )
+  const added = (r: Recording) => {
+    setRecordings((list) => [r, ...list])
+    navigate(paths.recording(r.id))
+  }
+  const removed = (id: number) => {
+    setRecordings((list) => list.filter((r) => r.id !== id))
+    navigate(paths.app)
+  }
 
-  // Reload the list whenever the home page is shown, including coming back
-  // from a session whose mix is now the newest recording.
-  useEffect(() => {
-    if (!sessionSlug) void refresh()
-  }, [sessionSlug, refresh])
+  const selected =
+    route.page === 'recording' ? (recordings.find((r) => r.id === route.id) ?? null) : null
 
   return (
-    <div className="min-h-screen bg-canvas">
-      <header className="sticky top-0 z-10 border-b border-hairline bg-canvas/80 backdrop-blur">
-        <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-3">
-          <a
-            href="/"
-            className="font-semibold tracking-tight text-ink"
-            onClick={(e) => {
-              e.preventDefault()
-              navigate('/')
-            }}
-          >
-            timbre
-          </a>
-          <div className="flex items-center gap-4">
-            <Dot ok={wasmOk} label="WASM" />
-            <Dot ok={apiOk} label="API" />
-            <ThemeToggle />
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-3xl space-y-10 px-6 py-10">
-        {sessionSlug ? (
-          <SessionPage slug={sessionSlug} />
-        ) : (
-          <>
-            <Recorder onSaved={(r) => setRecordings((list) => [r, ...list])} />
-            <StartSession />
-          </>
-        )}
-
-        {!sessionSlug && (
-          <section>
-            <h2 className="mb-2 text-sm font-medium text-ink">Recordings</h2>
-            {loadError && (
-              <p className="mb-2 text-sm text-red-500">Could not load recordings: {loadError}</p>
-            )}
-            <RecordingList
-              recordings={recordings}
-              loading={loading}
-              onDeleted={(id) => setRecordings((list) => list.filter((r) => r.id !== id))}
-              onSaved={(r) => setRecordings((list) => [r, ...list])}
-              canTranscribe={canTranscribe}
-              canSuggest={canSuggest}
-              onUpdated={replaceRecording}
-            />
-          </section>
-        )}
-      </main>
-    </div>
+    <AppShell
+      recordings={recordings}
+      loading={loading}
+      loadError={loadError}
+      selectedId={selected?.id ?? null}
+      // With nothing recorded yet the list is empty, so a phone gets the
+      // welcome screen instead.
+      showing={route.page === 'app' && recordings.length > 0 ? 'list' : 'content'}
+      recordButton={route.page !== 'record'}
+      status={status}
+    >
+      {route.page === 'record' ? (
+        <Recorder onSaved={added} />
+      ) : route.page === 'session' ? (
+        <SessionPage key={route.slug} slug={route.slug} />
+      ) : route.page === 'recording' && selected ? (
+        <RecordingView
+          key={selected.id}
+          recording={selected}
+          tab={route.tab}
+          canTranscribe={status.transcription}
+          canSuggest={status.suggestions}
+          onSaved={added}
+          onDeleted={removed}
+          onUpdated={replace}
+        />
+      ) : route.page === 'recording' ? (
+        <Notice
+          title={loading ? 'Loading…' : 'That recording is not here'}
+          body={loading ? '' : 'It may have been deleted, or the demo server restarted.'}
+        />
+      ) : loading ? (
+        <Notice title="Loading…" body="" />
+      ) : recordings.length === 0 ? (
+        <Welcome />
+      ) : (
+        <Notice
+          title="Pick a recording"
+          body="Choose one from the list to play it, add effects or read its transcript."
+        />
+      )}
+    </AppShell>
   )
 }
 
-function StartSession() {
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const start = async () => {
-    setBusy(true)
-    try {
-      const session = await createSession()
-      navigate(`/s/${session.slug}`)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-      setBusy(false)
-    }
-  }
+function Welcome() {
   return (
-    <section className="flex items-center gap-4 rounded-lg border border-hairline p-5">
-      <Button onClick={start} disabled={busy}>
-        {busy ? 'Creating…' : 'Start a shared session'}
-      </Button>
-      <span className="text-sm text-mute">
-        Share the link; everyone's mic is mixed into one recording.
-      </span>
-      {error && <span className="text-sm text-red-500">{error}</span>}
+    <section className="m-auto flex max-w-lg flex-col items-center gap-5 py-12 text-center">
+      <h1 className="font-display text-3xl font-semibold tracking-tight text-ink">
+        Make your first recording
+      </h1>
+      <p className="text-body">
+        Record from your microphone, then transcribe it or describe the sound you want. An agent
+        can do the same over MCP.
+      </p>
+      <Link to={paths.record} onClick={armRecorder} className={buttonClass('record')}>
+        <span className="h-2.5 w-2.5 rounded-full bg-white" aria-hidden />
+        Record
+      </Link>
+      <Link to={paths.docs} className="inline-flex min-h-11 items-center text-sm text-link">
+        Connect an agent instead
+      </Link>
     </section>
   )
 }
 
-function Dot({ ok, label }: { ok: boolean; label: string }) {
+function Notice({ title, body }: { title: string; body: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 text-xs text-mute">
-      <span className={`h-1.5 w-1.5 rounded-full ${ok ? 'bg-link' : 'bg-hairline-strong'}`} />
-      {label}
-    </span>
+    <section className="m-auto flex max-w-md flex-col items-center gap-2 py-12 text-center">
+      <h1 className="font-display text-xl font-semibold text-ink">{title}</h1>
+      {body && <p className="text-sm text-body">{body}</p>}
+    </section>
   )
 }

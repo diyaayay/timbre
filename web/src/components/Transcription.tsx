@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getRecording, transcribeRecording, type Recording } from '../lib/api'
+import { Button } from './Button'
+import { Icon } from './Icon'
 
 type Props = {
   recording: Recording
@@ -12,12 +14,12 @@ const POLL_MS = 2_000
 /**
  * Transcript, AI title and summary for one recording. The job runs on the
  * server; while it is pending this polls the recording every two seconds
- * and hands each update back to the list so the row re-renders.
+ * and hands each update back so the page re-renders.
  */
 export function Transcription({ recording, enabled, onUpdated }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [open, setOpen] = useState(false)
+  const [copied, setCopied] = useState(false)
   const status = recording.transcription_status
 
   useEffect(() => {
@@ -45,40 +47,96 @@ export function Transcription({ recording, enabled, onUpdated }: Props) {
     }
   }
 
-  if (!enabled && status !== 'done') return null
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(recording.transcript ?? '')
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1500)
+    } catch {
+      setError('Could not copy: the browser refused clipboard access.')
+    }
+  }
+
+  const card = 'rounded-xl border border-hairline bg-canvas-soft p-6'
 
   if (status === 'done') {
     return (
-      <div className="animate-rise mt-3 rounded-md border border-hairline bg-canvas-soft p-3 text-sm">
-        {recording.ai_title && <div className="font-medium text-ink">{recording.ai_title}</div>}
-        {recording.summary && <p className="mt-1 text-body">{recording.summary}</p>}
-        {recording.transcript && (
-          <div className="mt-2">
-            <button onClick={() => setOpen((o) => !o)} className="text-xs text-link">
-              {open ? 'Hide transcript' : 'Show transcript'}
-            </button>
-            {open && (
-              <p className="mt-2 whitespace-pre-wrap text-xs text-body">{recording.transcript}</p>
+      <div className="flex flex-wrap items-start gap-6">
+        <section className={`${card} flex min-w-0 flex-[2] basis-96 flex-col gap-3.5`}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-ink">Transcript</h2>
+            {recording.transcript && (
+              <Button onClick={copy} className="px-3 text-[13px]">
+                <Icon name={copied ? 'check' : 'copy'} />
+                {copied ? 'Copied' : 'Copy'}
+              </Button>
             )}
           </div>
-        )}
+          {recording.transcript?.trim() ? (
+            <p className="text-base leading-7 whitespace-pre-wrap text-ink">
+              {recording.transcript}
+            </p>
+          ) : (
+            <p className="text-sm text-body">No speech was found in this recording.</p>
+          )}
+        </section>
+        <section className={`${card} flex min-w-0 flex-1 basis-72 flex-col gap-4`}>
+          {recording.ai_title && (
+            <div>
+              <p className="text-xs text-mute">Generated title</p>
+              <p className="mt-1 text-base font-semibold text-ink">{recording.ai_title}</p>
+            </div>
+          )}
+          {recording.summary && (
+            <div>
+              <p className="text-xs text-mute">Summary</p>
+              <p className="mt-1 text-sm text-ink">{recording.summary}</p>
+            </div>
+          )}
+          <div className="flex flex-col items-start gap-2.5 border-t border-hairline pt-3.5">
+            <p className="inline-flex items-center gap-2 text-[13px] text-ok">
+              <Icon name="check" />
+              Transcribed
+            </p>
+            {enabled && (
+              <Button onClick={start} disabled={busy}>
+                Transcribe again
+              </Button>
+            )}
+            {error && <p className="text-sm text-danger">{error}</p>}
+          </div>
+        </section>
       </div>
     )
   }
 
   return (
-    <div className="mt-2 flex items-center gap-3 text-xs">
+    <section className={`${card} flex max-w-2xl flex-col items-start gap-3`}>
+      <h2 className="text-base font-semibold text-ink">Transcript</h2>
       {status === 'pending' ? (
-        <span className="text-mute">Transcribing…</span>
+        <p className="inline-flex items-center gap-2.5 text-sm text-body" aria-live="polite">
+          <span className="animate-pulse-dot h-2 w-2 rounded-full bg-link" aria-hidden />
+          Transcribing. This page updates when it is done.
+        </p>
+      ) : enabled ? (
+        <>
+          <p className="text-sm text-body">
+            Whisper writes the transcript, then a chat model gives it a title and a short summary.
+            It runs in the background.
+          </p>
+          {status === 'failed' && recording.transcription_error && (
+            <p className="text-sm text-danger">{recording.transcription_error}</p>
+          )}
+          <Button look="accent" onClick={start} disabled={busy}>
+            {status === 'failed' ? 'Retry transcription' : 'Transcribe and summarise'}
+          </Button>
+        </>
       ) : (
-        <button onClick={start} disabled={busy} className="text-link disabled:opacity-50">
-          {status === 'failed' ? 'Retry transcription' : 'Transcribe and summarise'}
-        </button>
+        <p className="text-sm text-body">
+          Transcription is not set up on this server. It needs a GROQ_API_KEY.
+        </p>
       )}
-      {status === 'failed' && recording.transcription_error && (
-        <span className="text-red-500">{recording.transcription_error}</span>
-      )}
-      {error && <span className="text-red-500">{error}</span>}
-    </div>
+      {error && <p className="text-sm text-danger">{error}</p>}
+    </section>
   )
 }
