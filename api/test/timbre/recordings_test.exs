@@ -125,4 +125,22 @@ defmodule Timbre.RecordingsTest do
       assert_raise Ecto.NoResultsError, fn -> Recordings.get_recording!(rec.id) end
     end
   end
+
+  describe "fetch_recording/1 and fetch_metadata/1" do
+    test "return the recording, with and without its bytes" do
+      {:ok, rec} = Recordings.create_recording(%{"title" => "take", "data" => wav()})
+
+      assert {:ok, %Recording{data: data}} = Recordings.fetch_recording(rec.id)
+      assert data == rec.data
+
+      assert {:ok, metadata} = Recordings.fetch_metadata(rec.id)
+      assert metadata.title == "take"
+      refute Map.has_key?(metadata, :data)
+    end
+
+    test "report a miss instead of raising" do
+      assert Recordings.fetch_recording(999_999) == {:error, :not_found}
+      assert Recordings.fetch_metadata(999_999) == {:error, :not_found}
+    end
+  end
 end

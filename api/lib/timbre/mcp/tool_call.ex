@@ -1,0 +1,144 @@
+defmodule Timbre.MCP.ToolCall do
+  @moduledoc """
+  Runs one tool call from an MCP client.
+
+  The arguments come from a model, so they are checked against the tool's
+  schema before anything runs. A call that fails, whether on its arguments
+  or in the work itself, is still a result: it comes back marked `isError`
+  with a sentence the model can act on, so it can correct the call. Only a
+  tool that does not exist is the caller's protocol error.
+  """
+
+  alias Timbre.MCP.Tools
+  alias Timbre.Recordings
+
+  @doc """
+  Run the named tool. Returns `{:ok, result}` with a `CallToolResult`, which
+  may itself report a failure, or `{:error, :unknown_tool}`.
+  """
+  def run(name, arguments) do
+    if Tools.known?(name) do
+      case check(Tools.fetch!(name).inputSchema, arguments) do
+        :ok -> {:ok, call(name, arguments)}
+        {:error, message} -> {:ok, failure(message)}
+      end
+    else
+      {:error, :unknown_tool}
+    end
+  end
+
+  defp call("list_recordings", _arguments) do
+    recordings =
+      for r <- Recordings.list_recordings() do
+        %{
+          id: r.id,
+          title: r.title,
+          duration_ms: r.duration_ms,
+          sample_rate: r.sample_rate,
+          created_at: r.inserted_at,
+          transcribed: r.transcription_status == "done"
+        }
+      end
+
+    success(%{recordings: recordings})
+  end
+
+  defp call("get_recording", %{"id" => id}) do
+    with_recording(Recordings.fetch_metadata(id), id, fn r ->
+      success(%{
+        id: r.id,
+        title: r.title,
+        duration_ms: r.duration_ms,
+        sample_rate: r.sample_rate,
+        byte_size: r.byte_size,
+        created_at: r.inserted_at,
+        transcription_status: r.transcription_status,
+        transcription_error: r.transcription_error,
+        transcript: r.transcript,
+        summary: r.summary,
+        generated_title: r.ai_title
+      })
+    end)
+  end
+
+  defp call(name, _arguments), do: failure("#{name} is not available on this server")
+
+  defp with_recording({:ok, recording}, _id, fun), do: fun.(recording)
+
+  defp with_recording({:error, :not_found}, id, _fun),
+    do: failure("no recording has id #{id}; call list_recordings to see the ids")
+
+  # The structured value for clients that read it, and the same value as
+  # text for those that only read content.
+  defp success(structured) do
+    %{
+      content: [%{type: "text", text: Jason.encode!(structured)}],
+      structuredContent: structured,
+      isError: false
+    }
+  end
+
+  defp failure(message), do: %{content: [%{type: "text", text: message}], isError: true}
+
+  # The schemas here use only what this checks: required keys, no others,
+  # integers with a minimum and strings with length bounds.
+  defp check(_schema, arguments) when not is_map(arguments),
+    do: {:error, "arguments must be an object"}
+
+  defp check(schema, arguments) do
+    properties = Map.new(Map.get(schema, :properties, %{}), fn {k, v} -> {to_string(k), v} end)
+
+    with :ok <- no_unknown(arguments, properties),
+         :ok <- all_required(arguments, Map.get(schema, :required, [])) do
+      Enum.find_value(properties, :ok, fn {name, property} ->
+        case value_ok(arguments[name], property) do
+          :ok -> nil
+          {:error, problem} -> {:error, "#{name} #{problem}"}
+        end
+      end)
+    end
+  end
+
+  defp no_unknown(arguments, properties) do
+    case arguments |> Map.keys() |> Enum.reject(&Map.has_key?(properties, &1)) |> Enum.sort() do
+      [] -> :ok
+      unknown -> {:error, "unknown argument: #{Enum.join(unknown, ", ")}"}
+    end
+  end
+
+  defp all_required(arguments, required) do
+    case Enum.reject(required, &Map.has_key?(arguments, &1)) do
+      [] -> :ok
+      missing -> {:error, "missing argument: #{Enum.join(missing, ", ")}"}
+    end
+  end
+
+  defp value_ok(value, %{type: "integer"} = property) do
+    cond do
+      not is_integer(value) ->
+        {:error, "must be an integer"}
+
+      value < Map.get(property, :minimum, value) ->
+        {:error, "must be at least #{property.minimum}"}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp value_ok(value, %{type: "string"} = property) do
+    cond do
+      not is_binary(value) ->
+        {:error, "must be a string"}
+
+      String.length(String.trim(value)) < Map.get(property, :minLength, 0) ->
+        {:error, "must not be empty"}
+
+      String.length(value) > Map.get(property, :maxLength, String.length(value)) ->
+        {:error, "must be at most #{property.maxLength} characters"}
+
+      true ->
+        :ok
+    end
+  end
+end

@@ -9,6 +9,7 @@ defmodule Timbre.MCP.Server do
   """
 
   alias Timbre.MCP.JsonRpc
+  alias Timbre.MCP.ToolCall
   alias Timbre.MCP.Tools
 
   # Newest first. The revisions differ in ways a tools-only server that
@@ -60,6 +61,16 @@ defmodule Timbre.MCP.Server do
     do: JsonRpc.error(id, :invalid_params, "Unknown cursor")
 
   defp request("tools/list", _params, id), do: JsonRpc.result(id, %{tools: Tools.list()})
+
+  defp request("tools/call", %{"name" => name} = params, id) when is_binary(name) do
+    case ToolCall.run(name, Map.get(params, "arguments", %{})) do
+      {:ok, result} -> JsonRpc.result(id, result)
+      {:error, :unknown_tool} -> JsonRpc.error(id, :invalid_params, "Unknown tool: #{name}")
+    end
+  end
+
+  defp request("tools/call", _params, id),
+    do: JsonRpc.error(id, :invalid_params, "tools/call needs the tool's name")
 
   defp request(method, _params, id),
     do: JsonRpc.error(id, :method_not_found, "Method not found: #{method}")

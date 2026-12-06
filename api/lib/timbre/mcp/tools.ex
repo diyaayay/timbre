@@ -94,4 +94,7 @@ defmodule Timbre.MCP.Tools do
 
   @doc "Whether a tool with this name exists."
   def known?(name), do: name in @names
+
+  @doc "One tool's definition. Raises for a name that is not `known?/1`."
+  def fetch!(name), do: Enum.find(@tools, &(&1.name == name)) || raise(KeyError, key: name)
 end

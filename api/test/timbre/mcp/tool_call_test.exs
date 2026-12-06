@@ -1,0 +1,139 @@
+defmodule Timbre.MCP.ToolCallTest do
+  use Timbre.DataCase, async: false
+
+  import Timbre.WavFixtures
+  alias Timbre.MCP.ToolCall
+  alias Timbre.Recordings
+
+  defp recording(title) do
+    {:ok, recording} =
+      Recordings.create_recording(%{"title" => title, "data" => one_second_wav()})
+
+    recording
+  end
+
+  # As a client receives it.
+  defp run(name, arguments \\ %{}) do
+    {:ok, result} = ToolCall.run(name, arguments)
+    result |> Jason.encode!() |> Jason.decode!()
+  end
+
+  defp error_text(name, arguments) do
+    assert %{"isError" => true, "content" => [%{"type" => "text", "text" => text}]} =
+             result = run(name, arguments)
+
+    refute Map.has_key?(result, "structuredContent")
+    text
+  end
+
+  test "an unknown tool is not a result" do
+    assert ToolCall.run("delete_recording", %{}) == {:error, :unknown_tool}
+  end
+
+  describe "list_recordings" do
+    test "returns metadata, newest first, as structured content and as text" do
+      first = recording("first")
+      second = recording("second")
+
+      assert %{"isError" => false, "structuredContent" => structured, "content" => [content]} =
+               run("list_recordings")
+
+      assert [%{"id" => id_a, "title" => "second"}, %{"id" => id_b, "title" => "first"}] =
+               structured["recordings"]
+
+      assert {id_a, id_b} == {second.id, first.id}
+
+      assert hd(structured["recordings"]) == %{
+               "id" => second.id,
+               "title" => "second",
+               "duration_ms" => 1000,
+               "sample_rate" => 48_000,
+               "created_at" => DateTime.to_iso8601(second.inserted_at),
+               "transcribed" => false
+             }
+
+      assert content["type"] == "text"
+      assert Jason.decode!(content["text"]) == structured
+    end
+
+    test "is an empty list with nothing saved" do
+      assert run("list_recordings")["structuredContent"] == %{"recordings" => []}
+    end
+
+    test "says whether a transcript exists" do
+      rec = recording("spoken")
+      Timbre.Transcription.run(rec.id)
+
+      assert [%{"transcribed" => true}] =
+               run("list_recordings")["structuredContent"]["recordings"]
+    end
+
+    test "takes no arguments" do
+      assert error_text("list_recordings", %{"limit" => 5}) == "unknown argument: limit"
+    end
+  end
+
+  describe "get_recording" do
+    test "returns the details and never the audio" do
+      rec = recording("take")
+
+      assert %{"isError" => false, "structuredContent" => structured} =
+               result = run("get_recording", %{"id" => rec.id})
+
+      assert structured == %{
+               "id" => rec.id,
+               "title" => "take",
+               "duration_ms" => 1000,
+               "sample_rate" => 48_000,
+               "byte_size" => rec.byte_size,
+               "created_at" => DateTime.to_iso8601(rec.inserted_at),
+               "transcription_status" => nil,
+               "transcription_error" => nil,
+               "transcript" => nil,
+               "summary" => nil,
+               "generated_title" => nil
+             }
+
+      refute Jason.encode!(result) =~ "RIFF"
+    end
+
+    test "includes the transcript, summary and title once transcribed" do
+      rec = recording("spoken")
+      Timbre.Transcription.run(rec.id)
+
+      assert %{
+               "transcription_status" => "done",
+               "transcript" => "fake transcript of " <> _,
+               "summary" => "Summary of: " <> _,
+               "generated_title" => "Fake title"
+             } = run("get_recording", %{"id" => rec.id})["structuredContent"]
+    end
+
+    test "an id with no recording is an error the model can act on" do
+      assert error_text("get_recording", %{"id" => 999_999}) ==
+               "no recording has id 999999; call list_recordings to see the ids"
+    end
+  end
+
+  describe "arguments" do
+    test "must be an object" do
+      assert error_text("get_recording", [1]) == "arguments must be an object"
+    end
+
+    test "must include what the tool requires" do
+      assert error_text("get_recording", %{}) == "missing argument: id"
+    end
+
+    test "must have the right type and range" do
+      assert error_text("get_recording", %{"id" => "7"}) == "id must be an integer"
+      assert error_text("get_recording", %{"id" => 1.5}) == "id must be an integer"
+      assert error_text("get_recording", %{"id" => nil}) == "id must be an integer"
+      assert error_text("get_recording", %{"id" => 0}) == "id must be at least 1"
+    end
+
+    test "must not include anything else" do
+      assert error_text("get_recording", %{"id" => 1, "format" => "wav", "all" => true}) ==
+               "unknown argument: all, format"
+    end
+  end
+end

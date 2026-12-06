@@ -38,6 +38,24 @@ defmodule Timbre.Recordings do
   @doc "One recording including its bytes. Raises if it does not exist."
   def get_recording!(id), do: Repo.get!(Recording, id)
 
+  @doc "One recording including its bytes, for callers that expect a miss."
+  def fetch_recording(id) do
+    case Repo.get(Recording, id) do
+      nil -> {:error, :not_found}
+      recording -> {:ok, recording}
+    end
+  end
+
+  @doc "One recording's metadata, without the audio bytes."
+  def fetch_metadata(id) do
+    query = from r in Recording, where: r.id == ^id, select: map(r, ^@metadata_fields)
+
+    case Repo.one(query) do
+      nil -> {:error, :not_found}
+      metadata -> {:ok, metadata}
+    end
+  end
+
   @doc """
   Save a clip from `%{"title" => ..., "data" => wav_binary}`.
 
