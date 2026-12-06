@@ -1,12 +1,13 @@
 # syntax=docker/dockerfile:1
 # Three build stages, one small runtime image. Build from the repo root:
 #   docker build -t timbre .
-# The stages mirror `just build`: Rust -> WASM, Vite bundle, Phoenix release.
+# The stages mirror `just build`: Rust -> WASM and the native effects
+# command, Vite bundle, Phoenix release.
 
 ARG ELIXIR_IMAGE=hexpm/elixir:1.18.4-erlang-27.3.4.16-debian-bookworm-20260824-slim
 ARG RUNTIME_IMAGE=debian:bookworm-slim
 
-# ---- 1. Rust crate -> WebAssembly package --------------------------------
+# ---- 1. Rust crate -> WebAssembly package and native command -------------
 FROM rust:1-bookworm AS wasm
 RUN rustup target add wasm32-unknown-unknown \
  && curl -sSfL https://rustwasm.github.io/wasm-pack/installer/init.sh | sh
@@ -14,6 +15,8 @@ WORKDIR /src
 COPY web/crates/timbre_kit ./timbre_kit
 # wasm-pack fetches the wasm-bindgen CLI matching the version pinned in Cargo.toml.
 RUN wasm-pack build timbre_kit --release --target web --out-dir pkg
+# The same crate built natively: the command the API runs to apply effects.
+RUN cargo build --release --bin timbre-fx --manifest-path timbre_kit/Cargo.toml
 
 # ---- 2. Vite bundle -------------------------------------------------------
 FROM node:22-bookworm-slim AS web
@@ -56,6 +59,9 @@ ENV LANG=en_US.UTF-8 LANGUAGE=en_US:en LC_ALL=en_US.UTF-8
 WORKDIR /app
 RUN useradd --create-home app && chown app /app && mkdir -p /data && chown app /data
 COPY --from=build --chown=app:app /app/_build/prod/rel/timbre ./
+# Built on the same Debian release as this image, so it links against the
+# libc that is here.
+COPY --from=wasm /src/timbre_kit/target/release/timbre-fx /usr/local/bin/timbre-fx
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # SQLite lives on a mounted volume; runtime.exs reads DATABASE_PATH.
 ENV PHX_SERVER=true DATABASE_PATH=/data/timbre.db PORT=4010

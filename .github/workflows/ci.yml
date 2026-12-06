@@ -65,6 +65,11 @@ jobs:
           cargo clippy --all-targets -- -D warnings
           cargo test
 
+      # The API runs this binary to apply effects, and its tests call it.
+      - name: Build the native effects command
+        working-directory: web/crates/timbre_kit
+        run: cargo build --release --bin timbre-fx
+
       - name: Build WASM and install web deps
         working-directory: web
         run: |

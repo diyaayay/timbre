@@ -10,7 +10,7 @@ default:
 # --- setup -----------------------------------------------------------------
 
 # One-shot: build the WASM package, install web deps, set up the API + database.
-setup: build-wasm
+setup: build-wasm build-fx
     cd web && npm install
     cd api && mix setup
 
@@ -57,6 +57,10 @@ web:
 build-wasm:
     cd web && npm run build:wasm
 
+# Build timbre-fx, the native effects command the API runs.
+build-fx:
+    cd web/crates/timbre_kit && cargo build --release --bin timbre-fx
+
 # Production build of everything.
 build: build-wasm
     cd web && npm run build
@@ -67,7 +71,7 @@ build: build-wasm
 # Run the Rust + Elixir test suites.
 # Force MIX_ENV=test — the nix shell exports MIX_ENV=dev, which would otherwise
 # override `mix test`'s implicit test env and compile the wrong paths/config.
-test:
+test: build-fx
     cd web/crates/timbre_kit && cargo test
     cd api && MIX_ENV=test mix test
 
