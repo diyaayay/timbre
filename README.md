@@ -56,12 +56,13 @@ video; the screenshot above shows it.
   trusting the form. Titles are unique; duplicates get a numeric suffix and
   untitled takes are numbered.
 - **List and play.** Metadata list, newest first, never loading the audio
-  column. Each row plays through the browser's own player pointed at the
-  audio route.
+  column, with a search over titles. A recording opens on its own page with
+  a waveform player: click the waveform to seek.
 - **Effects.** Open a saved clip, choose a high-pass or low-pass filter
-  (RBJ biquad), an echo (feedback delay), and peak normalisation, press
-  Apply, and compare original and processed side by side, with waveforms.
-  Save the result as a new recording. All DSP runs in Rust via WASM; the
+  (RBJ biquad), an echo (feedback delay), and peak normalisation. The
+  processed clip follows the controls, and the player switches between the
+  original and the version with effects at the same position, so the two can
+  be compared. Save the result as a new recording. All DSP runs in Rust via WASM; the
   original is never modified. The same effects can be applied on the
   server, for clients that are not a browser: the crate is also built as a
   native command, `timbre-fx`, which the API runs over the stored clip.
@@ -71,8 +72,8 @@ video; the screenshot above shows it.
   the model makes is checked, and the outcome goes back to it as the tool
   result until it stops calling tools. Unknown tools are refused,
   out-of-range values are pulled to the slider limits, and the turns are
-  capped. The resulting plan only sets the controls; nothing is processed
-  until you press Apply. Only the clip's length and sample rate are sent to
+  capped. The resulting plan only sets the controls, which you can still
+  change before saving. Only the clip's length and sample rate are sent to
   the model, never the transcript. Each answer shows what it cost (model
   turns, tokens, time) and can be rated helpful or not. Needs
   `GROQ_API_KEY`.
@@ -123,9 +124,10 @@ just setup   # build WASM and timbre-fx, npm install, mix setup (creates api/.tm
 just dev     # Phoenix on :4010 and Vite on :5173
 ```
 
-Open http://localhost:5173. Both status dots in the header turn blue when
-the API and the WASM module are reachable. The microphone needs a secure
-context, which localhost is.
+Open http://localhost:5173 for the website and http://localhost:5173/app
+for the recorder. The bottom of the recordings list shows whether
+transcription and effect suggestions are set up. The microphone needs a
+secure context, which localhost is.
 
 ## Tests and checks
 
