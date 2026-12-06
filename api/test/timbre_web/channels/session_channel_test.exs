@@ -70,8 +70,12 @@ defmodule TimbreWeb.SessionChannelTest do
     assert recording.sample_rate == 48_000
     # Both streamed 100 ms starting at the same moment: ~100 ms, summed.
     assert recording.duration_ms in 100..105
-    <<_header::binary-44, first::little-signed-16, _::binary>> = recording.data
-    assert first == 3_000
+    # Read from the middle: the two first chunks reach the server a moment
+    # apart, so the very start of the mix can hold one voice alone.
+    <<_header::binary-44, _::binary-size(48 * 50 * 2), middle::little-signed-16, _::binary>> =
+      recording.data
+
+    assert middle == 3_000
 
     assert Sessions.get_session_by_slug(slug).status == "mixed"
   end
