@@ -22,6 +22,7 @@ are not persisted across restarts).
 - [Running locally](#running-locally)
 - [Tests and checks](#tests-and-checks)
 - [Evals](#evals)
+- [Suggestion log](#suggestion-log)
 - [API](#api)
 - [Deploying](#deploying)
 - [Out of scope](#out-of-scope)
@@ -68,7 +69,9 @@ video; the screenshot above shows it.
   out-of-range values are pulled to the slider limits, and the turns are
   capped. The resulting plan only sets the controls; nothing is processed
   until you press Apply. Only the clip's length and sample rate are sent to
-  the model, never the transcript. Needs `GROQ_API_KEY`.
+  the model, never the transcript. Each answer shows what it cost (model
+  turns, tokens, time) and can be rated helpful or not. Needs
+  `GROQ_API_KEY`.
 - **Transcribe.** One action on a saved recording sends the audio to Groq's
   Whisper for a transcript, then to an LLM on Groq for a title and a short
   summary, in a background job the page polls. Needs `GROQ_API_KEY`; without
@@ -160,6 +163,24 @@ came back with an unrequested normalize; after one sentence was added to
 that tool's description, the next run passed 14 of 14. The model is not
 deterministic, so a single run is a reading, not a guarantee.
 
+## Suggestion log
+
+Every run of the effects assistant is stored: the request, the plan or the
+failure, the model, the number of turns, tokens in and out, the time it
+took, and the rating if the person gave one. Requests rejected before a
+model call are not logged, and a run that cannot be logged still returns
+its answer.
+
+```bash
+just suggestions                  # totals, then the latest runs
+just suggestions --rating down    # only the runs people marked not helpful
+```
+
+The down-rated list is the input for the next change: each row is a real
+request the model handled badly, and a candidate for a new eval case. The
+totals are also served at `/api/suggestions/summary`; the requests
+themselves are not, since they are other people's words.
+
 ## API
 
 | Method | Path | What |
@@ -169,7 +190,9 @@ deterministic, so a single run is a reading, not a guarantee.
 | `GET` | `/api/recordings/:id` | one recording's metadata |
 | `GET` | `/api/recordings/:id/audio` | the WAV bytes, served inline |
 | `POST` | `/api/recordings/:id/transcribe` | start transcript + summary; 202, or 503 if not configured |
-| `POST` | `/api/recordings/:id/effects/suggest` | JSON `instruction`; returns effect steps for the controls; 503 if not configured |
+| `POST` | `/api/recordings/:id/effects/suggest` | JSON `instruction`; returns effect steps for the controls, the run's `id` and its `usage`; 503 if not configured |
+| `PUT` | `/api/suggestions/:id/rating` | JSON `rating`: `up` or `down`, for a suggestion returned earlier |
+| `GET` | `/api/suggestions/summary` | totals across logged suggestions: runs, failures, ratings, average cost |
 | `DELETE` | `/api/recordings/:id` | remove it |
 | `POST` | `/api/sessions` | create a session; returns its slug |
 | `GET` | `/api/sessions/:slug` | session status and the mixed recording id |
