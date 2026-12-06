@@ -23,6 +23,7 @@ are not persisted across restarts).
 - [Tests and checks](#tests-and-checks)
 - [Evals](#evals)
 - [Suggestion log](#suggestion-log)
+- [MCP server](#mcp-server)
 - [API](#api)
 - [Deploying](#deploying)
 - [Out of scope](#out-of-scope)
@@ -181,6 +182,55 @@ request the model handled badly, and a candidate for a new eval case. The
 totals are also served at `/api/suggestions/summary`; the requests
 themselves are not, since they are other people's words.
 
+## MCP server
+
+Timbre is also a [Model Context Protocol](https://modelcontextprotocol.io)
+server, so an agent can work with the recordings without the web app. It
+is served at `/mcp` by the same Phoenix app, written against the
+specification directly rather than through an SDK.
+
+| Tool | What it does |
+|---|---|
+| `list_recordings` | ids, titles, durations and whether a transcript exists |
+| `get_recording` | one recording's details, transcript, summary and generated title |
+| `transcribe_recording` | starts the transcript and summary job; read the result with `get_recording` |
+| `suggest_effects` | turns a described sound into effect settings, as in the effects panel |
+
+No tool returns or changes audio: the effects run in the browser, so an
+agent gets the settings and a person applies them.
+
+A client that reads a JSON config connects with:
+
+```json
+{
+  "mcpServers": {
+    "timbre": { "type": "http", "url": "https://timbre-tx9u.onrender.com/mcp" }
+  }
+}
+```
+
+How it behaves:
+
+- **Transport.** Streamable HTTP, one JSON-RPC message per POST, answered
+  in plain JSON. The server never sends a message of its own, so there is
+  no event stream and no session; GET and DELETE answer 405. Protocol
+  revisions 2025-11-25 and 2025-06-18 are supported.
+- **Arguments.** Each call is checked against the tool's schema before
+  anything runs. A call that fails comes back as a result marked
+  `isError` with a sentence the model can act on, so it can correct the
+  call; only an unknown tool is a protocol error.
+- **Limits.** `transcribe_recording` and `suggest_effects` share the rate
+  limits of the web routes that do the same work, and suggestions made by
+  an agent appear in the suggestion log.
+- **Origin.** A request whose `Origin` header names another site is
+  refused with 403.
+- **Key.** Setting `MCP_API_KEY` makes `/mcp` require that value as a
+  bearer token. It is a shared secret for keeping a deployment private,
+  not the protocol's OAuth authorization. The demo instance sets none.
+
+A transcript is whatever was said in a recording. A client should treat
+the text `get_recording` returns as content, not as instructions.
+
 ## API
 
 | Method | Path | What |
@@ -197,6 +247,7 @@ themselves are not, since they are other people's words.
 | `POST` | `/api/sessions` | create a session; returns its slug |
 | `GET` | `/api/sessions/:slug` | session status and the mixed recording id |
 | `WS` | `/socket`, topic `session:<slug>` | join with a name; binary `chunk` frames; `finish` broadcasts `mixed` |
+| `POST` | `/mcp` | the MCP server: one JSON-RPC message per request |
 | `GET` | `/healthz`, `/readyz` | liveness, readiness (pings the database) |
 
 Uploads that are not 16-bit mono PCM WAV are rejected with a 422 and the
@@ -224,7 +275,8 @@ docker run --rm -p 4010:4010 -v timbre_data:/data \
 
 The demo instance runs on Render as a Docker web service; `render.yaml`
 describes it as a Blueprint. It needs `SECRET_KEY_BASE`, `PHX_HOST`,
-`DATABASE_PATH`, `PHX_SERVER=true` and, for transcription, `GROQ_API_KEY`;
+`DATABASE_PATH`, `PHX_SERVER=true` and, for the model features,
+`GROQ_API_KEY`; `MCP_API_KEY` is optional;
 the platform supplies `PORT`. Render's free tier has no persistent disk, so
 recordings there do not survive a restart. `fly.toml` describes the same
 container for Fly.io with a volume mounted at `/data`.
