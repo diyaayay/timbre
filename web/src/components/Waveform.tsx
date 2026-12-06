@@ -1,6 +1,14 @@
 import { useEffect, useRef } from 'react'
 
-type Props = { samples: Float32Array; height?: number; label?: string }
+type Props = {
+  samples: Float32Array
+  height?: number
+  label?: string
+  /** Fraction already played, 0 to 1. Columns before it are drawn in the accent. */
+  progress?: number
+  /** Called with a fraction when the waveform is clicked. */
+  onSeek?: (fraction: number) => void
+}
 
 /**
  * Peak waveform on a canvas. One column per CSS pixel, each drawn from the
@@ -9,7 +17,7 @@ type Props = { samples: Float32Array; height?: number; label?: string }
  * canvas is scaled for the device pixel ratio so it stays sharp on high-DPI
  * screens. Colours come from the theme tokens so it follows light and dark.
  */
-export function Waveform({ samples, height = 56, label }: Props) {
+export function Waveform({ samples, height = 56, label, progress, onSeek }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
@@ -29,6 +37,9 @@ export function Waveform({ samples, height = 56, label }: Props) {
       const styles = getComputedStyle(el)
       const stroke = styles.getPropertyValue('--color-link').trim() || '#0070f3'
       const axis = styles.getPropertyValue('--color-hairline').trim() || '#ebebeb'
+      const rest = styles.getPropertyValue('--color-hairline-strong').trim() || '#a1a1a1'
+      // Without a playhead the whole clip is drawn in the accent.
+      const played = progress === undefined ? width : progress * width
 
       ctx.clearRect(0, 0, width, height)
       ctx.fillStyle = axis
@@ -37,8 +48,8 @@ export function Waveform({ samples, height = 56, label }: Props) {
       const columns = Math.max(1, Math.floor(width))
       const per = samples.length / columns
       const mid = height / 2
-      ctx.fillStyle = stroke
       for (let x = 0; x < columns; x++) {
+        ctx.fillStyle = x < played ? stroke : rest
         const start = Math.floor(x * per)
         const end = Math.min(samples.length, Math.floor((x + 1) * per) || start + 1)
         let min = 0
@@ -66,15 +77,22 @@ export function Waveform({ samples, height = 56, label }: Props) {
       resize.disconnect()
       theme.disconnect()
     }
-  }, [samples, height])
+  }, [samples, height, progress])
 
   return (
     <canvas
       ref={canvas}
       role="img"
       aria-label={label ?? 'waveform'}
-      className="block w-full rounded-md bg-canvas-soft"
+      className={`block w-full rounded-md ${onSeek ? 'cursor-pointer' : ''}`}
       style={{ height }}
+      onClick={
+        onSeek &&
+        ((e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          onSeek(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)))
+        })
+      }
     />
   )
 }

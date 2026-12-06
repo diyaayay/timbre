@@ -5,7 +5,7 @@
  * peaks well below 0.3, so the level is boosted to fill the bar on normal
  * talking.
  */
-export function Meter({ level }: { level: number }) {
+export function Meter({ level, className = 'w-40' }: { level: number; className?: string }) {
   const scale = Math.min(1, level * 3)
   return (
     <div
@@ -14,10 +14,10 @@ export function Meter({ level }: { level: number }) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(scale * 100)}
-      className="h-2 w-40 overflow-hidden rounded-full bg-hairline"
+      className={`h-2 overflow-hidden rounded-full bg-hairline ${className}`}
     >
       <div
-        className="h-full w-full origin-left bg-link transition-transform duration-150 ease-out will-change-transform"
+        className="h-full w-full origin-left bg-ok transition-transform duration-150 ease-out will-change-transform"
         style={{ transform: `scaleX(${scale})` }}
       />
     </div>
