@@ -60,6 +60,21 @@ defmodule Timbre.Assistant.Tools do
     }
   ]
 
+  # The effect chain has one filter, one echo and one normalize stage, and
+  # always runs them in this order.
+  @stages %{
+    "high_pass" => :filter,
+    "low_pass" => :filter,
+    "echo" => :echo,
+    "normalize" => :normalize
+  }
+
+  @doc "The stages of the effect chain, in the order they run."
+  def stages, do: [:filter, :echo, :normalize]
+
+  @doc "The stage an effect occupies. Two effects with one stage cannot be combined."
+  def stage(effect), do: Map.fetch!(@stages, effect)
+
   @doc "The tools in the OpenAI function-calling format."
   def specs do
     for tool <- @tools do

@@ -22,16 +22,6 @@ defmodule Timbre.Assistant do
   # A model that is still calling tools after this is not converging.
   @max_turns 8
 
-  # The effect chain has one filter, one echo and one normalize stage, and
-  # always runs them in this order.
-  @slots %{
-    "high_pass" => :filter,
-    "low_pass" => :filter,
-    "echo" => :echo,
-    "normalize" => :normalize
-  }
-  @order [:filter, :echo, :normalize]
-
   @start %{taken: %{}, refused: [], turns: 0, prompt_tokens: 0, completion_tokens: 0}
 
   @system """
@@ -180,7 +170,7 @@ defmodule Timbre.Assistant do
     end
   end
 
-  defp slot(step), do: Map.fetch!(@slots, step.effect)
+  defp slot(step), do: Tools.stage(step.effect)
 
   # The values after range checks, so the model knows what was really set.
   defp describe(step) do
@@ -204,7 +194,7 @@ defmodule Timbre.Assistant do
   end
 
   defp plan(state, note) do
-    steps = for stage <- @order, step = state.taken[stage], do: step
+    steps = for stage <- Tools.stages(), step = state.taken[stage], do: step
     set = MapSet.new(steps, & &1.effect)
 
     # A call that was refused and then corrected is not worth reporting.
