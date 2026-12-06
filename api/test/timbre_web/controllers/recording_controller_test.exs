@@ -109,4 +109,23 @@ defmodule TimbreWeb.RecordingControllerTest do
       assert_error_sent 404, fn -> get(conn, ~p"/api/recordings/#{rec}") end
     end
   end
+
+  describe "ids too large to store" do
+    @huge "100000000000000000000000000000"
+
+    test "are 404 on every route that takes one", %{conn: conn} do
+      assert_error_sent 404, fn -> get(conn, "/api/recordings/#{@huge}") end
+      assert_error_sent 404, fn -> get(conn, "/api/recordings/#{@huge}/audio") end
+      assert_error_sent 404, fn -> delete(conn, "/api/recordings/#{@huge}") end
+      assert_error_sent 404, fn -> post(conn, "/api/recordings/#{@huge}/transcribe") end
+
+      assert_error_sent 404, fn ->
+        post(conn, "/api/recordings/#{@huge}/effects/suggest", %{instruction: "echo"})
+      end
+
+      assert_error_sent 404, fn ->
+        put(conn, "/api/suggestions/#{@huge}/rating", %{rating: "up"})
+      end
+    end
+  end
 end

@@ -43,7 +43,11 @@ defmodule Timbre.Suggestions do
   defp outcome({:error, {:provider, message}}), do: %{outcome: "failed", error: message}
 
   @doc "One run. Raises if it does not exist."
-  def get_suggestion!(id), do: Repo.get!(Suggestion, id)
+  def get_suggestion!(id) do
+    if Repo.possible_id?(id),
+      do: Repo.get!(Suggestion, id),
+      else: raise(Ecto.NoResultsError, queryable: Suggestion)
+  end
 
   @doc "Set or change the rating of a run: \"up\" or \"down\"."
   def rate(%Suggestion{} = suggestion, rating) do

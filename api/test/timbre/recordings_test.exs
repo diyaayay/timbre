@@ -142,5 +142,16 @@ defmodule Timbre.RecordingsTest do
       assert Recordings.fetch_recording(999_999) == {:error, :not_found}
       assert Recordings.fetch_metadata(999_999) == {:error, :not_found}
     end
+
+    # Past 64 bits the database raises instead of finding nothing.
+    test "treat an id too large to store as a miss" do
+      huge = 100_000_000_000_000_000_000_000_000_000
+
+      assert Recordings.fetch_recording(huge) == {:error, :not_found}
+      assert Recordings.fetch_metadata(huge) == {:error, :not_found}
+      assert_raise Ecto.NoResultsError, fn -> Recordings.get_recording!(huge) end
+      assert_raise Ecto.NoResultsError, fn -> Recordings.get_recording!("#{huge}") end
+      assert_raise Ecto.NoResultsError, fn -> Recordings.get_recording!(0) end
+    end
   end
 end

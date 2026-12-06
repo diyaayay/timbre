@@ -36,13 +36,17 @@ defmodule Timbre.Recordings do
   end
 
   @doc "One recording including its bytes. Raises if it does not exist."
-  def get_recording!(id), do: Repo.get!(Recording, id)
+  def get_recording!(id) do
+    if Repo.possible_id?(id),
+      do: Repo.get!(Recording, id),
+      else: raise(Ecto.NoResultsError, queryable: Recording)
+  end
 
   @doc "One recording including its bytes, for callers that expect a miss."
   def fetch_recording(id) do
-    case Repo.get(Recording, id) do
-      nil -> {:error, :not_found}
-      recording -> {:ok, recording}
+    case Repo.possible_id?(id) && Repo.get(Recording, id) do
+      %Recording{} = recording -> {:ok, recording}
+      _ -> {:error, :not_found}
     end
   end
 
@@ -50,9 +54,9 @@ defmodule Timbre.Recordings do
   def fetch_metadata(id) do
     query = from r in Recording, where: r.id == ^id, select: map(r, ^@metadata_fields)
 
-    case Repo.one(query) do
-      nil -> {:error, :not_found}
-      metadata -> {:ok, metadata}
+    case Repo.possible_id?(id) && Repo.one(query) do
+      %{} = metadata -> {:ok, metadata}
+      _ -> {:error, :not_found}
     end
   end
 
