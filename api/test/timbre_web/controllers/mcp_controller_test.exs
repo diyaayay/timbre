@@ -121,6 +121,92 @@ defmodule TimbreWeb.MCPControllerTest do
     end
   end
 
+  describe "rate limits" do
+    setup do
+      original = Application.fetch_env!(:timbre, Timbre.RateLimit)
+      on_exit(fn -> Application.put_env(:timbre, Timbre.RateLimit, original) end)
+
+      # Hour-long windows, so a test cannot straddle the end of one.
+      limits = [per_client: {1, 3_600_000}, total: {10_000, 60_000}]
+
+      Application.put_env(
+        :timbre,
+        Timbre.RateLimit,
+        Keyword.merge(original, suggest: limits, transcribe: limits)
+      )
+
+      {:ok, recording} = Recordings.create_recording(%{"data" => one_second_wav()})
+      {:ok, recording: recording}
+    end
+
+    defp from(conn, ip), do: put_req_header(conn, "x-forwarded-for", ip)
+    defp unique_ip, do: "203.0.113.#{System.unique_integer([:positive])}"
+
+    defp call_tool(conn, name, arguments) do
+      conn
+      |> rpc("tools/call", %{name: name, arguments: arguments})
+      |> json_response(200)
+      |> Map.fetch!("result")
+    end
+
+    test "the tools that call a model are limited per client", %{conn: conn, recording: rec} do
+      conn = from(conn, unique_ip())
+      arguments = %{id: rec.id, instruction: "some echo"}
+
+      assert %{"isError" => false} = call_tool(conn, "suggest_effects", arguments)
+
+      assert %{"isError" => true, "content" => [%{"text" => text}]} =
+               call_tool(conn, "suggest_effects", arguments)
+
+      assert text =~ ~r/^too many requests, try again in \d+ (seconds|minutes)$/
+
+      other = from(conn, unique_ip())
+      assert %{"isError" => false} = call_tool(other, "suggest_effects", arguments)
+    end
+
+    test "an agent and the web route draw on the same allowance", %{conn: conn, recording: rec} do
+      conn = from(conn, unique_ip())
+
+      assert conn
+             |> post(
+               ~p"/api/recordings/#{rec}/effects/suggest",
+               Jason.encode!(%{instruction: "echo"})
+             )
+             |> json_response(200)
+
+      assert %{"isError" => true} =
+               call_tool(conn, "suggest_effects", %{id: rec.id, instruction: "echo"})
+    end
+
+    test "transcription is limited too", %{conn: conn, recording: rec} do
+      conn = from(conn, unique_ip())
+
+      assert %{"isError" => false} = call_tool(conn, "transcribe_recording", %{id: rec.id})
+      await_background_jobs()
+      assert %{"isError" => true} = call_tool(conn, "transcribe_recording", %{id: rec.id})
+    end
+
+    test "a call refused for its arguments does not count", %{conn: conn, recording: rec} do
+      conn = from(conn, unique_ip())
+
+      for _ <- 1..3 do
+        assert %{"isError" => true} = call_tool(conn, "suggest_effects", %{id: rec.id})
+      end
+
+      assert %{"isError" => false} =
+               call_tool(conn, "suggest_effects", %{id: rec.id, instruction: "echo"})
+    end
+
+    test "the tools that only read are not limited", %{conn: conn, recording: rec} do
+      conn = from(conn, unique_ip())
+
+      for _ <- 1..5 do
+        assert %{"isError" => false} = call_tool(conn, "list_recordings", %{})
+        assert %{"isError" => false} = call_tool(conn, "get_recording", %{id: rec.id})
+      end
+    end
+  end
+
   describe "other methods" do
     test "are 405 with the method that is allowed", %{conn: conn} do
       for request <- [&get/2, &delete/2, &put/2] do

@@ -11,22 +11,39 @@ defmodule Timbre.MCP.ToolCall do
 
   alias Timbre.Assistant
   alias Timbre.MCP.Tools
+  alias Timbre.RateLimit
   alias Timbre.Recordings
   alias Timbre.Suggestions
   alias Timbre.Transcription
 
   @doc """
   Run the named tool. Returns `{:ok, result}` with a `CallToolResult`, which
-  may itself report a failure, or `{:error, :unknown_tool}`.
+  may itself report a failure, or `{:error, :unknown_tool}`. `opts[:client]`
+  identifies the caller for rate limiting.
   """
-  def run(name, arguments) do
+  def run(name, arguments, opts \\ []) do
     if Tools.known?(name) do
-      case check(Tools.fetch!(name).inputSchema, arguments) do
-        :ok -> {:ok, call(name, arguments)}
+      with :ok <- check(Tools.fetch!(name).inputSchema, arguments),
+           :ok <- within_limit(name, Keyword.get(opts, :client, :local)) do
+        {:ok, call(name, arguments)}
+      else
         {:error, message} -> {:ok, failure(message)}
       end
     else
       {:error, :unknown_tool}
+    end
+  end
+
+  # The tools that call a model share their limits with the web routes that
+  # do the same work, so an agent and a browser draw on one allowance.
+  @buckets %{"transcribe_recording" => :transcribe, "suggest_effects" => :suggest}
+
+  defp within_limit(name, client) do
+    with {:ok, bucket} <- Map.fetch(@buckets, name),
+         {:error, seconds} <- RateLimit.check(bucket, client) do
+      {:error, "too many requests, try again in #{RateLimit.wait(seconds)}"}
+    else
+      _ -> :ok
     end
   end
 

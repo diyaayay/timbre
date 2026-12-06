@@ -29,18 +29,20 @@ defmodule Timbre.MCP.Server do
   @doc """
   Handle one message as `Timbre.MCP.JsonRpc.parse/1` classified it. Returns
   `{:reply, message}` for a request and `:noreply` for anything that expects
-  no answer.
+  no answer. `opts[:client]` identifies the caller for rate limiting.
   """
-  def handle({:request, %{id: id, method: method, params: params}}) do
-    {:reply, request(method, params, id)}
+  def handle(message, opts \\ [])
+
+  def handle({:request, %{id: id, method: method, params: params}}, opts) do
+    {:reply, request(method, params, id, opts)}
   end
 
   # Notifications are never answered, known or not; a response from the
   # client would answer a question this server does not ask.
-  def handle({:notification, _}), do: :noreply
-  def handle(:response), do: :noreply
+  def handle({:notification, _}, _opts), do: :noreply
+  def handle(:response, _opts), do: :noreply
 
-  defp request("initialize", params, id) do
+  defp request("initialize", params, id, _opts) do
     JsonRpc.result(id, %{
       protocolVersion: negotiate(params["protocolVersion"]),
       capabilities: %{tools: %{listChanged: false}},
@@ -53,26 +55,26 @@ defmodule Timbre.MCP.Server do
     })
   end
 
-  defp request("ping", _params, id), do: JsonRpc.result(id, %{})
+  defp request("ping", _params, id, _opts), do: JsonRpc.result(id, %{})
 
   # The list is short and fixed, so there is one page and no cursor is ever
   # issued; a request that carries one did not get it from this server.
-  defp request("tools/list", %{"cursor" => _}, id),
+  defp request("tools/list", %{"cursor" => _}, id, _opts),
     do: JsonRpc.error(id, :invalid_params, "Unknown cursor")
 
-  defp request("tools/list", _params, id), do: JsonRpc.result(id, %{tools: Tools.list()})
+  defp request("tools/list", _params, id, _opts), do: JsonRpc.result(id, %{tools: Tools.list()})
 
-  defp request("tools/call", %{"name" => name} = params, id) when is_binary(name) do
-    case ToolCall.run(name, Map.get(params, "arguments", %{})) do
+  defp request("tools/call", %{"name" => name} = params, id, opts) when is_binary(name) do
+    case ToolCall.run(name, Map.get(params, "arguments", %{}), opts) do
       {:ok, result} -> JsonRpc.result(id, result)
       {:error, :unknown_tool} -> JsonRpc.error(id, :invalid_params, "Unknown tool: #{name}")
     end
   end
 
-  defp request("tools/call", _params, id),
+  defp request("tools/call", _params, id, _opts),
     do: JsonRpc.error(id, :invalid_params, "tools/call needs the tool's name")
 
-  defp request(method, _params, id),
+  defp request(method, _params, id, _opts),
     do: JsonRpc.error(id, :method_not_found, "Method not found: #{method}")
 
   # The client's version if this server speaks it, otherwise this server's

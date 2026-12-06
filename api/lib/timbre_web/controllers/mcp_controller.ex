@@ -13,6 +13,7 @@ defmodule TimbreWeb.MCPController do
 
   alias Timbre.MCP.JsonRpc
   alias Timbre.MCP.Server
+  alias TimbreWeb.Plugs.RateLimit
 
   plug :check_origin
   plug :check_protocol_version
@@ -47,7 +48,7 @@ defmodule TimbreWeb.MCPController do
   # A tool that raises must not take the reply with it: the client is owed
   # an answer to its request id, and the detail belongs in the log.
   defp reply(conn, parsed, id) do
-    {:reply, reply} = Server.handle(parsed)
+    {:reply, reply} = Server.handle(parsed, client: RateLimit.client_ip(conn))
     json(conn, reply)
   rescue
     exception ->
