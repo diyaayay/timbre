@@ -10,7 +10,9 @@ React web + Rust/WASM**.
 - `web/` — Vite + React + Tailwind on **:5173**; proxies `/api/*` → :4010, so
   there is one origin and no CORS.
 - `web/crates/timbre_kit/` — Rust compiled to WebAssembly (`wasm-pack`). This is
-  the DSP seam: the browser hands raw PCM audio to Rust and gets samples back.
+  the DSP seam: the browser hands raw PCM audio to Rust and gets samples back. The same
+  crate builds natively as `timbre-fx`, which the API runs to apply effects on
+  the server (`just build-fx`).
 
 ## Commands
 
@@ -18,7 +20,7 @@ The toolchain is pinned by the Nix flake — run `direnv allow` (or
 `nix develop --impure`) to enter the dev shell before anything else. Without Nix,
 install Elixir 1.18+, Node 22+, Rust via rustup, `wasm-pack`, and `just`.
 
-- `just setup` — build WASM, install web + Elixir deps (run once).
+- `just setup` — build WASM and the native `timbre-fx` command, install web + Elixir deps (run once).
 - `just dev` — API (:4010) + web (:5173) together.
 - `just test` — Rust (`cargo test`) + Elixir (`mix test`) suites.
 - `just check` — web typecheck + Elixir format check.

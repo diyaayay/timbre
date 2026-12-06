@@ -2,11 +2,12 @@
 
 [![ci](https://github.com/diyaayay/timbre/actions/workflows/ci.yml/badge.svg)](https://github.com/diyaayay/timbre/actions/workflows/ci.yml)
 
-A voice recorder built on Elixir/Phoenix, React and Rust compiled to
-WebAssembly. Record a clip in the browser, save it to SQLite through a
-Phoenix JSON API, play it back, and run audio effects on it in the browser
-with Rust. Several people can also join a shared session and have their
-microphones mixed into one recording on the server.
+A voice recorder built on Elixir/Phoenix, React and Rust. Record a clip in
+the browser, save it to SQLite through a Phoenix JSON API, play it back,
+and run audio effects on it with Rust: in the browser as WebAssembly, or
+on the server with the same code built natively. Several people can also
+join a shared session and have their microphones mixed into one recording
+on the server.
 
 **Live demo:** https://timbre-tx9u.onrender.com (demo instance; recordings
 are not persisted across restarts).
@@ -61,7 +62,9 @@ video; the screenshot above shows it.
   (RBJ biquad), an echo (feedback delay), and peak normalisation, press
   Apply, and compare original and processed side by side, with waveforms.
   Save the result as a new recording. All DSP runs in Rust via WASM; the
-  original is never modified.
+  original is never modified. The same effects can be applied on the
+  server, for clients that are not a browser: the crate is also built as a
+  native command, `timbre-fx`, which the API runs over the stored clip.
 - **Describe the sound.** In the effects panel, type what you want, for
   example "cut the hiss and add a light echo". The API offers the four
   effects to a chat model as function tools and runs a tool loop: each call
@@ -91,7 +94,7 @@ video; the screenshot above shows it.
 |---|---|---|
 | API | Phoenix 1.8 JSON API, Channels and Presence, Ecto on SQLite | `api/` |
 | Web | React, Vite and Tailwind; a client of the API with no server logic | `web/` |
-| DSP | Rust compiled to WebAssembly with `wasm-pack` | `web/crates/timbre_kit/` |
+| DSP | Rust, compiled to WebAssembly with `wasm-pack` and natively as `timbre-fx` | `web/crates/timbre_kit/` |
 | Tooling | Nix flake for the toolchain, `just` for commands, GitHub Actions for CI | `flake.nix`, `justfile`, `.github/` |
 
 ## Design in short
@@ -101,7 +104,10 @@ The browser captures it, Rust encodes and decodes it, Phoenix validates it
 by reading the header with binary pattern matching, and every browser plays
 it natively. The Rust crate exposes pure functions, samples in and samples
 out, so every effect is unit tested natively with `cargo test` and no
-browser. The Phoenix side follows the generator conventions: a context owns
+browser, and the same functions serve both builds: WebAssembly for the
+page and a command-line binary for the server. The API runs that binary as
+a separate process per request rather than linking it into the VM, so a
+fault in native code is an error response and not a crashed node. The Phoenix side follows the generator conventions: a context owns
 the data, a thin controller renders JSON, a fallback controller turns error
 tuples into responses.
 
@@ -113,7 +119,7 @@ Nix you need Elixir 1.18+ with a full Erlang/OTP, Node 22+, Rust with the
 `pacman -S elixir` installs only `erlang-core`; add `erlang-headless`.
 
 ```bash
-just setup   # build WASM, npm install, mix setup (creates api/.tmp/timbre_dev.db)
+just setup   # build WASM and timbre-fx, npm install, mix setup (creates api/.tmp/timbre_dev.db)
 just dev     # Phoenix on :4010 and Vite on :5173
 ```
 
@@ -195,9 +201,11 @@ specification directly rather than through an SDK.
 | `get_recording` | one recording's details, transcript, summary and generated title |
 | `transcribe_recording` | starts the transcript and summary job; read the result with `get_recording` |
 | `suggest_effects` | turns a described sound into effect settings, as in the effects panel |
+| `apply_effects` | applies effect settings on the server and saves the result as a new recording |
 
-No tool returns or changes audio: the effects run in the browser, so an
-agent gets the settings and a person applies them.
+Together they let an agent do the whole job: find a recording, transcribe
+it, turn "cut the hiss and add a light echo" into settings, and apply them.
+No tool returns audio, and none alters the audio of an existing recording.
 
 A client that reads a JSON config connects with:
 
@@ -219,9 +227,9 @@ How it behaves:
   anything runs. A call that fails comes back as a result marked
   `isError` with a sentence the model can act on, so it can correct the
   call; only an unknown tool is a protocol error.
-- **Limits.** `transcribe_recording` and `suggest_effects` share the rate
-  limits of the web routes that do the same work, and suggestions made by
-  an agent appear in the suggestion log.
+- **Limits.** `transcribe_recording`, `suggest_effects` and
+  `apply_effects` share the rate limits of the web routes that do the same
+  work, and suggestions made by an agent appear in the suggestion log.
 - **Origin.** A request whose `Origin` header names another site is
   refused with 403.
 - **Key.** Setting `MCP_API_KEY` makes `/mcp` require that value as a
@@ -240,6 +248,7 @@ the text `get_recording` returns as content, not as instructions.
 | `GET` | `/api/recordings/:id` | one recording's metadata |
 | `GET` | `/api/recordings/:id/audio` | the WAV bytes, served inline |
 | `POST` | `/api/recordings/:id/transcribe` | start transcript + summary; 202, or 503 if not configured |
+| `POST` | `/api/recordings/:id/effects/apply` | JSON `steps` (as `suggest` returns them) and optional `title`; 201 with the new recording |
 | `POST` | `/api/recordings/:id/effects/suggest` | JSON `instruction`; returns effect steps for the controls, the run's `id` and its `usage`; 503 if not configured |
 | `PUT` | `/api/suggestions/:id/rating` | JSON `rating`: `up` or `down`, for a suggestion returned earlier |
 | `GET` | `/api/suggestions/summary` | totals across logged suggestions: runs, failures, ratings, average cost |
@@ -253,17 +262,17 @@ the text `get_recording` returns as content, not as instructions.
 Uploads that are not 16-bit mono PCM WAV are rejected with a 422 and the
 reason. The multipart limit is 100 MB, about seventeen minutes of audio.
 
-The two routes that call a model are rate limited, per client and for the
-server as a whole, so one visitor or a script cannot spend the provider's
-daily quota. Over the limit they answer 429 with a `retry-after` header.
-The defaults are five suggestions and three transcriptions a minute per
-client, and 200 and 100 a day in total; they are set in
-`api/config/config.exs`.
+The routes that call a model or process audio are rate limited, per client
+and for the server as a whole, so one visitor or a script cannot spend the
+provider's daily quota or fill the disk. Over the limit they answer 429
+with a `retry-after` header. The defaults per client and minute are five
+suggestions, three transcriptions and ten effect runs, and per day in
+total 200, 100 and 500; they are set in `api/config/config.exs`.
 
 ## Deploying
 
-The `Dockerfile` builds the WASM package, the Vite bundle and a Phoenix
-release in three stages and serves everything from one container: Phoenix
+The `Dockerfile` builds the WASM package and `timbre-fx`, the Vite bundle
+and a Phoenix release in three stages and serves everything from one container: Phoenix
 serves `index.html` and the fingerprinted assets from `priv/static`. SQLite
 lives at `DATABASE_PATH` on a mounted volume, and migrations run at boot.
 
