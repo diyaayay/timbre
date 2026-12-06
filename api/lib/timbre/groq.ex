@@ -9,14 +9,50 @@ defmodule Timbre.Groq do
   @doc "Whether an API key is set."
   def configured?, do: api_key() != nil
 
-  @doc "A request with the base URL, key and timeout applied."
+  # The longest a person watching a spinner should wait on a rate limit.
+  @max_wait_ms 5_000
+
+  @doc "A request with the base URL, key, timeout and retry rule applied."
   def req do
-    # Retries are off: a slow model call that is retried silently doubles the
-    # wait for a person watching a spinner. Callers surface the error instead.
-    Req.new(base_url: @base, auth: {:bearer, api_key()}, receive_timeout: 60_000, retry: false)
+    Req.new(
+      base_url: @base,
+      auth: {:bearer, api_key()},
+      receive_timeout: 60_000,
+      retry: &retry_short_rate_limit/2,
+      max_retries: 2
+    )
+  end
+
+  @doc """
+  The retry rule. The only failure worth retrying is a rate limit the
+  provider says will clear within a few seconds: waiting it out is better
+  than an error, but a longer wait, or any other failure, is surfaced at
+  once instead of being retried behind a spinner.
+  """
+  def retry_short_rate_limit(_request, %Req.Response{status: 429} = response) do
+    case retry_after_ms(response) do
+      ms when is_integer(ms) and ms <= @max_wait_ms -> {:delay, ms}
+      _ -> false
+    end
+  end
+
+  def retry_short_rate_limit(_request, _response_or_exception), do: false
+
+  defp retry_after_ms(response) do
+    with [value | _] <- Req.Response.get_header(response, "retry-after"),
+         {seconds, ""} when seconds >= 0 <- Float.parse(value) do
+      ceil(seconds * 1000)
+    else
+      _ -> nil
+    end
   end
 
   @doc "A sentence for a response that was not the expected success."
+  # The provider's own rate limit message names the account and its plan,
+  # which is not something to show a visitor.
+  def describe({:ok, %{status: 429}}),
+    do: "the model is rate limited, try again in a few seconds"
+
   def describe({:ok, %{status: status, body: body}}) do
     detail =
       case body do
