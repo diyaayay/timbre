@@ -24,6 +24,8 @@ defmodule Mix.Tasks.Timbre.Suggestions do
 
     if opts[:rating] not in [nil, "up", "down"], do: Mix.raise("--rating must be up or down")
 
+    # The report is the output; the queries behind it are not.
+    Logger.configure(level: :warning)
     Mix.Task.run("app.start")
 
     rows = Suggestions.list_suggestions(Keyword.take(opts, [:rating, :limit]))
