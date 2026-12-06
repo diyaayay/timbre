@@ -17,9 +17,10 @@ defmodule TimbreWeb.PageControllerTest do
   end
 
   test "health probes still answer before the catch-all", %{conn: conn} do
-    assert %{"status" => "ok", "transcription" => flag} =
+    assert %{"status" => "ok", "transcription" => transcription, "assistant" => assistant} =
              json_response(get(conn, "/healthz"), 200)
 
-    assert is_boolean(flag)
+    assert is_boolean(transcription)
+    assert is_boolean(assistant)
   end
 end
