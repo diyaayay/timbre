@@ -11,6 +11,16 @@ defmodule TimbreWeb.Router do
     get "/readyz", HealthController, :ready
   end
 
+  # The Model Context Protocol endpoint, for agents rather than browsers.
+  # Listed for every method so that a GET is refused here instead of
+  # falling through to the page below.
+  scope "/", TimbreWeb do
+    pipe_through :api
+
+    post "/mcp", MCPController, :handle
+    match :*, "/mcp", MCPController, :method_not_allowed
+  end
+
   scope "/api", TimbreWeb do
     pipe_through :api
 

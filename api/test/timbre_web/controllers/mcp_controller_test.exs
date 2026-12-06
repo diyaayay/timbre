@@ -1,0 +1,180 @@
+defmodule TimbreWeb.MCPControllerTest do
+  use TimbreWeb.ConnCase, async: false
+
+  import ExUnit.CaptureLog
+  import Timbre.WavFixtures
+  alias Timbre.Recordings
+
+  setup %{conn: conn} do
+    conn =
+      conn
+      |> put_req_header("accept", "application/json, text/event-stream")
+      |> put_req_header("content-type", "application/json")
+
+    {:ok, conn: conn}
+  end
+
+  defp rpc(conn, method, params \\ nil, id \\ 1) do
+    message = %{jsonrpc: "2.0", id: id, method: method}
+    message = if params, do: Map.put(message, :params, params), else: message
+    post(conn, ~p"/mcp", Jason.encode!(message))
+  end
+
+  describe "a session as a client runs it" do
+    test "handshake, list the tools, call one", %{conn: conn} do
+      {:ok, _} = Recordings.create_recording(%{"title" => "take", "data" => one_second_wav()})
+
+      initialize =
+        rpc(conn, "initialize", %{
+          protocolVersion: "2025-11-25",
+          capabilities: %{},
+          clientInfo: %{name: "test-client", version: "1.0.0"}
+        })
+
+      assert %{"id" => 1, "result" => %{"protocolVersion" => "2025-11-25", "serverInfo" => _}} =
+               json_response(initialize, 200)
+
+      conn = put_req_header(conn, "mcp-protocol-version", "2025-11-25")
+
+      initialized =
+        post(conn, ~p"/mcp", ~s({"jsonrpc":"2.0","method":"notifications/initialized"}))
+
+      assert response(initialized, 202) == ""
+
+      assert %{"result" => %{"tools" => [_, _, _, _]}} =
+               json_response(rpc(conn, "tools/list", nil, 2), 200)
+
+      called = rpc(conn, "tools/call", %{name: "list_recordings", arguments: %{}}, 3)
+
+      assert %{"id" => 3, "result" => %{"isError" => false, "structuredContent" => structured}} =
+               json_response(called, 200)
+
+      assert [%{"title" => "take"}] = structured["recordings"]
+    end
+  end
+
+  describe "POST /mcp" do
+    test "answers a request in JSON", %{conn: conn} do
+      conn = rpc(conn, "ping", nil, "abc")
+
+      assert json_response(conn, 200) == %{"jsonrpc" => "2.0", "id" => "abc", "result" => %{}}
+      assert [content_type] = get_resp_header(conn, "content-type")
+      assert content_type =~ "application/json"
+    end
+
+    test "accepts a notification or a client response with 202 and no body", %{conn: conn} do
+      for body <- [
+            ~s({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}),
+            ~s({"jsonrpc":"2.0","id":4,"result":{}})
+          ] do
+        assert conn |> post(~p"/mcp", body) |> response(202) == ""
+      end
+    end
+
+    test "an error in the protocol is a 200 carrying a JSON-RPC error", %{conn: conn} do
+      assert %{"id" => 1, "error" => %{"code" => -32_601}} =
+               json_response(rpc(conn, "resources/list"), 200)
+
+      assert %{"error" => %{"code" => -32_602, "message" => "Unknown tool: nope"}} =
+               json_response(rpc(conn, "tools/call", %{name: "nope"}), 200)
+    end
+
+    test "a body that is not one JSON-RPC message is a 400 with the reason", %{conn: conn} do
+      for {body, reason} <- [
+            {~s([{"jsonrpc":"2.0","id":1,"method":"ping"}]), "batches are not supported"},
+            {~s({"id":1,"method":"ping"}), "not a JSON-RPC 2.0 message"},
+            {~s({"jsonrpc":"2.0","id":null,"method":"ping"}),
+             "id must be a string or an integer"},
+            {~s({}), "not a JSON-RPC 2.0 message"}
+          ] do
+        assert %{"id" => nil, "error" => %{"code" => -32_600, "message" => ^reason}} =
+                 conn |> post(~p"/mcp", body) |> json_response(400)
+      end
+    end
+
+    test "a body that is not JSON at all is a 400", %{conn: conn} do
+      assert_error_sent 400, fn -> post(conn, ~p"/mcp", "{not json") end
+
+      plain = conn |> put_req_header("content-type", "text/plain") |> post(~p"/mcp", "ping")
+      assert %{"error" => %{"code" => -32_600}} = json_response(plain, 400)
+    end
+
+    test "a tool that raises still answers the request, without the detail", %{conn: conn} do
+      original = Application.fetch_env!(:timbre, Timbre.Assistant)
+      Application.put_env(:timbre, Timbre.Assistant, provider: __MODULE__.NoSuchProvider)
+      on_exit(fn -> Application.put_env(:timbre, Timbre.Assistant, original) end)
+
+      arguments = %{id: 1, instruction: "echo"}
+
+      log =
+        capture_log(fn ->
+          conn = rpc(conn, "tools/call", %{name: "suggest_effects", arguments: arguments}, 7)
+
+          assert json_response(conn, 500) == %{
+                   "jsonrpc" => "2.0",
+                   "id" => 7,
+                   "error" => %{"code" => -32_603, "message" => "Internal error"}
+                 }
+        end)
+
+      assert log =~ "NoSuchProvider"
+    end
+  end
+
+  describe "other methods" do
+    test "are 405 with the method that is allowed", %{conn: conn} do
+      for request <- [&get/2, &delete/2, &put/2] do
+        conn = request.(conn, ~p"/mcp")
+
+        assert %{"error" => %{"message" => "use POST"}} = json_response(conn, 405)
+        assert get_resp_header(conn, "allow") == ["POST"]
+      end
+    end
+  end
+
+  describe "the Origin header" do
+    test "is not required", %{conn: conn} do
+      assert json_response(rpc(conn, "ping"), 200)
+    end
+
+    test "may name this server or the local machine", %{conn: conn} do
+      for origin <- ["http://localhost", "http://localhost:6274", "http://127.0.0.1:5173"] do
+        assert conn |> put_req_header("origin", origin) |> rpc("ping") |> json_response(200)
+      end
+    end
+
+    test "is refused when it names another site", %{conn: conn} do
+      for origin <- ["https://evil.example", "http://localhost.evil.example", "null"] do
+        conn = conn |> put_req_header("origin", origin) |> rpc("ping")
+
+        assert %{"error" => %{"message" => "Origin not allowed"}} = json_response(conn, 403)
+      end
+    end
+  end
+
+  describe "the MCP-Protocol-Version header" do
+    test "is not required, for clients that predate it", %{conn: conn} do
+      assert json_response(rpc(conn, "tools/list"), 200)
+    end
+
+    test "may name any revision the server speaks", %{conn: conn} do
+      for version <- Timbre.MCP.Server.versions() do
+        conn = conn |> put_req_header("mcp-protocol-version", version) |> rpc("ping")
+        assert json_response(conn, 200)
+      end
+    end
+
+    test "is a 400 naming the supported revisions when it is unknown", %{conn: conn} do
+      conn = conn |> put_req_header("mcp-protocol-version", "1999-01-01") |> rpc("ping")
+
+      assert %{"error" => %{"message" => "Unsupported protocol version", "data" => data}} =
+               json_response(conn, 400)
+
+      assert data == %{"supported" => ["2025-11-25", "2025-06-18"], "requested" => "1999-01-01"}
+    end
+  end
+
+  test "the page and the API are still served beside it", %{conn: conn} do
+    assert json_response(get(conn, ~p"/api/recordings"), 200) == %{"data" => []}
+  end
+end
