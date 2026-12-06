@@ -2,12 +2,14 @@ defmodule TimbreWeb.EffectController do
   @moduledoc """
   Effect suggestions for a saved clip. The request carries a plain-language
   `instruction`; the answer is a plan of effect steps for the browser to load
-  into its controls. Nothing is processed or saved here.
+  into its controls. No audio is processed here; the run itself is logged
+  so it can be rated and reviewed.
   """
   use TimbreWeb, :controller
 
   alias Timbre.Assistant
   alias Timbre.Recordings
+  alias Timbre.Suggestions
 
   plug TimbreWeb.Plugs.RateLimit, :suggest when action == :suggest
 
@@ -15,9 +17,13 @@ defmodule TimbreWeb.EffectController do
     if Assistant.available?() do
       recording = Recordings.get_recording!(id)
 
-      case Assistant.suggest_effects(recording, params["instruction"]) do
+      {result, usage} = Assistant.run(recording, params["instruction"])
+      # No usage means the instruction was rejected before any model call.
+      logged = usage && Suggestions.record(recording, params["instruction"], result, usage)
+
+      case result do
         {:ok, plan} ->
-          json(conn, %{data: plan})
+          json(conn, %{data: plan |> Map.put(:id, logged && logged.id) |> Map.put(:usage, usage)})
 
         {:error, {:invalid, message}} ->
           conn

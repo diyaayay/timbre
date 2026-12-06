@@ -3,6 +3,7 @@ defmodule TimbreWeb.EffectControllerTest do
 
   import Timbre.WavFixtures
   alias Timbre.Recordings
+  alias Timbre.Suggestions
 
   setup %{conn: conn} do
     {:ok, recording} = Recordings.create_recording(%{"data" => one_second_wav()})
@@ -16,7 +17,7 @@ defmodule TimbreWeb.EffectControllerTest do
     test "returns the plan", %{conn: conn, recording: rec} do
       assert %{"data" => data} = json_response(suggest(conn, rec, "less hiss, some echo"), 200)
 
-      assert data == %{
+      assert Map.drop(data, ["id", "usage"]) == %{
                "steps" => [
                  %{"effect" => "low_pass", "params" => %{"cutoff_hz" => 7000}},
                  %{
@@ -28,6 +29,38 @@ defmodule TimbreWeb.EffectControllerTest do
                "skipped" => [],
                "note" => "Set a low-pass filter, a light echo and normalize."
              }
+    end
+
+    test "returns the run's id and what it cost", %{conn: conn, recording: rec} do
+      assert %{"data" => %{"id" => id, "usage" => usage}} =
+               json_response(suggest(conn, rec, "less hiss, some echo"), 200)
+
+      # Three tool calls and the closing sentence, at the fake's fixed price.
+      assert %{"turns" => 4, "prompt_tokens" => 400, "completion_tokens" => 40} = usage
+      assert usage["duration_ms"] >= 0
+
+      logged = Suggestions.get_suggestion!(id)
+      assert logged.recording_id == rec.id
+      assert logged.instruction == "less hiss, some echo"
+      assert logged.outcome == "ok"
+      assert logged.model == "fake-model"
+      assert logged.turns == 4
+      assert [%{"effect" => "low_pass"} | _] = logged.plan["steps"]
+    end
+
+    test "logs a failed model call with what it spent first", %{conn: conn, recording: rec} do
+      assert json_response(suggest(conn, rec, "fails midway"), 502)
+
+      assert [logged] = Suggestions.list_suggestions()
+      assert logged.outcome == "failed"
+      assert logged.error == "provider returned 500: internal error"
+      assert logged.plan == nil
+      assert logged.turns == 1
+    end
+
+    test "does not log an instruction that never reached the model", %{conn: conn, recording: rec} do
+      assert json_response(suggest(conn, rec, "   "), 422)
+      assert Suggestions.list_suggestions() == []
     end
 
     test "reports calls it could not use", %{conn: conn, recording: rec} do
