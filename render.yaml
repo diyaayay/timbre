@@ -23,3 +23,6 @@ services:
         value: /data/timbre.db
       - key: PHX_SERVER
         value: "true"
+      # Optional. Without it the Transcribe button is hidden.
+      - key: GROQ_API_KEY
+        sync: false

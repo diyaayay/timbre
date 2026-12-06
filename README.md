@@ -8,6 +8,9 @@ Phoenix JSON API, play it back, and run audio effects on it in the browser
 with Rust. Several people can also join a shared session and have their
 microphones mixed into one recording on the server.
 
+**Live demo:** https://timbre-tx9u.onrender.com (demo instance; recordings
+are not persisted across restarts).
+
 ![A saved recording with its generated title, summary and transcript](demo/transcription.png)
 
 ## Contents
@@ -150,14 +153,12 @@ docker run --rm -p 4010:4010 -v timbre_data:/data \
   -e SECRET_KEY_BASE=$(openssl rand -base64 48) -e PHX_HOST=localhost timbre
 ```
 
-I have run it on Railway, deployed from this directory with the
-Railway CLI: `railway init`, `railway up`, a volume mounted at `/data`, and
-the variables `SECRET_KEY_BASE`, `DATABASE_PATH=/data/timbre.db`,
-`PHX_SERVER=true`, `PHX_HOST=<the generated domain>` and, for transcription,
-`GROQ_API_KEY`. Railway supplies `PORT`. `fly.toml` and `render.yaml`
-describe the same container for Fly.io and Render; Fly needs a payment
-method on file to start a machine, and Render's free tier has no persistent
-disk.
+The demo instance runs on Render as a Docker web service; `render.yaml`
+describes it as a Blueprint. It needs `SECRET_KEY_BASE`, `PHX_HOST`,
+`DATABASE_PATH`, `PHX_SERVER=true` and, for transcription, `GROQ_API_KEY`;
+the platform supplies `PORT`. Render's free tier has no persistent disk, so
+recordings there do not survive a restart. `fly.toml` describes the same
+container for Fly.io with a volume mounted at `/data`.
 
 ## Out of scope
 
