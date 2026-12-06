@@ -20,7 +20,8 @@ config :timbre, Timbre.Assistant, provider: Timbre.Assistant.FakeProvider
 # The whole suite comes from one address; the limits get their own tests.
 config :timbre, Timbre.RateLimit,
   suggest: [per_client: {10_000, 60_000}, total: {10_000, 60_000}],
-  transcribe: [per_client: {10_000, 60_000}, total: {10_000, 60_000}]
+  transcribe: [per_client: {10_000, 60_000}, total: {10_000, 60_000}],
+  apply: [per_client: {10_000, 60_000}, total: {10_000, 60_000}]
 
 # Print only warnings and errors during test
 config :logger, level: :warning

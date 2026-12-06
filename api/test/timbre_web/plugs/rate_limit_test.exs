@@ -69,6 +69,15 @@ defmodule TimbreWeb.Plugs.RateLimitTest do
     assert json_response(post(conn, ~p"/api/recordings/#{rec}/transcribe"), 429)
   end
 
+  test "applying effects has its own limit", %{conn: conn, recording: rec} do
+    limit(:apply, per_client: {1, @hour}, total: {10_000, 60_000})
+    conn = from(conn, unique_ip())
+    body = %{steps: [%{effect: "normalize", params: %{target_peak: 0.9}}]}
+
+    assert json_response(post(conn, ~p"/api/recordings/#{rec}/effects/apply", body), 201)
+    assert json_response(post(conn, ~p"/api/recordings/#{rec}/effects/apply", body), 429)
+  end
+
   test "other routes are not limited", %{conn: conn, recording: rec} do
     limit(:suggest, per_client: {0, 60_000}, total: {0, 60_000})
     limit(:transcribe, per_client: {0, 60_000}, total: {0, 60_000})

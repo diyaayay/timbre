@@ -22,12 +22,14 @@ config :timbre, Timbre.Assistant, provider: Timbre.Assistant.Groq
 config :timbre, Timbre.Effects,
   binary: Path.expand("../../web/crates/timbre_kit/target/release/timbre-fx", __DIR__)
 
-# Limits on the endpoints that call a model, as {requests, window in ms}.
-# The provider's free tier allows about 1,000 requests a day; a suggestion
-# takes two or three of them and a transcription two.
+# Limits as {requests, window in ms}. Suggest and transcribe call a model:
+# the provider's free tier allows about 1,000 requests a day, a suggestion
+# takes two or three of them and a transcription two. Apply costs CPU and
+# stores a new recording each time.
 config :timbre, Timbre.RateLimit,
   suggest: [per_client: {5, :timer.minutes(1)}, total: {200, :timer.hours(24)}],
-  transcribe: [per_client: {3, :timer.minutes(1)}, total: {100, :timer.hours(24)}]
+  transcribe: [per_client: {3, :timer.minutes(1)}, total: {100, :timer.hours(24)}],
+  apply: [per_client: {10, :timer.minutes(1)}, total: {500, :timer.hours(24)}]
 
 # Configure the endpoint
 config :timbre, TimbreWeb.Endpoint,

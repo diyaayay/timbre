@@ -28,6 +28,7 @@ defmodule TimbreWeb.Router do
     get "/recordings/:id/audio", RecordingController, :audio
     post "/recordings/:id/transcribe", RecordingController, :transcribe
     post "/recordings/:recording_id/effects/suggest", EffectController, :suggest
+    post "/recordings/:recording_id/effects/apply", EffectController, :apply
     get "/suggestions/summary", SuggestionController, :summary
     put "/suggestions/:id/rating", SuggestionController, :rate
 

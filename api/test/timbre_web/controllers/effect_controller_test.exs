@@ -88,4 +88,65 @@ defmodule TimbreWeb.EffectControllerTest do
       end
     end
   end
+
+  describe "POST /api/recordings/:id/effects/apply" do
+    defp apply_effects(conn, recording, body),
+      do: post(conn, ~p"/api/recordings/#{recording}/effects/apply", body)
+
+    @steps [%{effect: "normalize", params: %{target_peak: 0.9}}]
+
+    test "saves the processed clip as a new recording", %{conn: conn, recording: rec} do
+      conn = apply_effects(conn, rec, %{steps: @steps})
+
+      assert %{"data" => data} = json_response(conn, 201)
+      assert data["id"] != rec.id
+      assert data["title"] == "#{rec.title} (effects)"
+      assert data["duration_ms"] == rec.duration_ms
+      assert get_resp_header(conn, "location") == ["/api/recordings/#{data["id"]}"]
+
+      assert <<"RIFF", _::binary>> = Recordings.get_recording!(data["id"]).data
+      assert Recordings.get_recording!(rec.id).data == rec.data
+    end
+
+    test "takes a title", %{conn: conn, recording: rec} do
+      conn = apply_effects(conn, rec, %{steps: @steps, title: "louder"})
+      assert %{"data" => %{"title" => "louder"}} = json_response(conn, 201)
+    end
+
+    test "applies a suggested plan as it was returned", %{conn: conn, recording: rec} do
+      %{"data" => %{"steps" => steps}} =
+        json_response(suggest(conn, rec, "less hiss, some echo"), 200)
+
+      assert json_response(apply_effects(conn, rec, %{steps: steps}), 201)
+    end
+
+    test "unusable steps or title are a 422 with the reason", %{conn: conn, recording: rec} do
+      for {body, reason} <- [
+            {%{}, "steps must be a list with at least one effect"},
+            {%{steps: []}, "steps must be a list with at least one effect"},
+            {%{steps: [%{effect: "reverb", params: %{}}]}, ~s(unknown effect "reverb")},
+            {%{steps: @steps, title: "  "}, "title must not be empty"}
+          ] do
+        assert json_response(apply_effects(conn, rec, body), 422) ==
+                 %{"errors" => %{"detail" => reason}}
+      end
+
+      assert length(Recordings.list_recordings()) == 1
+    end
+
+    test "unknown ids are 404", %{conn: conn} do
+      assert_error_sent 404, fn ->
+        post(conn, ~p"/api/recordings/999999/effects/apply", %{steps: @steps})
+      end
+    end
+
+    test "is a 503 when the effects command is not installed", %{conn: conn, recording: rec} do
+      original = Application.fetch_env!(:timbre, Timbre.Effects)
+      Application.put_env(:timbre, Timbre.Effects, binary: "/nonexistent/timbre-fx")
+      on_exit(fn -> Application.put_env(:timbre, Timbre.Effects, original) end)
+
+      assert json_response(apply_effects(conn, rec, %{steps: @steps}), 503) ==
+               %{"errors" => %{"detail" => "effects are not available on this server"}}
+    end
+  end
 end
