@@ -10,6 +10,8 @@ defmodule Timbre.MCP.Tools do
   @recording_id %{
     type: "integer",
     minimum: 1,
+    # The largest id the database can hold.
+    maximum: 9_223_372_036_854_775_807,
     description: "The recording's id, as returned by list_recordings."
   }
 

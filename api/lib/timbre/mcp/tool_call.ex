@@ -125,7 +125,7 @@ defmodule Timbre.MCP.ToolCall do
   defp failure(message), do: %{content: [%{type: "text", text: message}], isError: true}
 
   # The schemas here use only what this checks: required keys, no others,
-  # integers with a minimum and strings with length bounds.
+  # integers within bounds and strings with length bounds.
   defp check(_schema, arguments) when not is_map(arguments),
     do: {:error, "arguments must be an object"}
 
@@ -134,10 +134,13 @@ defmodule Timbre.MCP.ToolCall do
 
     with :ok <- no_unknown(arguments, properties),
          :ok <- all_required(arguments, Map.get(schema, :required, [])) do
+      # Required keys were checked above; an optional one may be absent.
       Enum.find_value(properties, :ok, fn {name, property} ->
-        case value_ok(arguments[name], property) do
-          :ok -> nil
-          {:error, problem} -> {:error, "#{name} #{problem}"}
+        with {:ok, value} <- Map.fetch(arguments, name),
+             {:error, problem} <- value_ok(value, property) do
+          {:error, "#{name} #{problem}"}
+        else
+          _ -> nil
         end
       end)
     end
@@ -164,6 +167,9 @@ defmodule Timbre.MCP.ToolCall do
 
       value < Map.get(property, :minimum, value) ->
         {:error, "must be at least #{property.minimum}"}
+
+      value > Map.get(property, :maximum, value) ->
+        {:error, "is too large to be an id"}
 
       true ->
         :ok

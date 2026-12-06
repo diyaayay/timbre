@@ -256,6 +256,22 @@ defmodule Timbre.MCP.ToolCallTest do
       assert error_text("get_recording", %{"id" => 0}) == "id must be at least 1"
     end
 
+    # Past 64 bits the database would raise instead of finding nothing.
+    test "must be an id the database could hold" do
+      huge = 100_000_000_000_000_000_000_000_000_000
+
+      for {tool, arguments} <- [
+            {"get_recording", %{"id" => huge}},
+            {"transcribe_recording", %{"id" => huge}},
+            {"suggest_effects", %{"id" => huge, "instruction" => "echo"}}
+          ] do
+        assert error_text(tool, arguments) == "id is too large to be an id"
+      end
+
+      assert error_text("get_recording", %{"id" => 9_223_372_036_854_775_807}) =~
+               "no recording has id"
+    end
+
     test "must not include anything else" do
       assert error_text("get_recording", %{"id" => 1, "format" => "wav", "all" => true}) ==
                "unknown argument: all, format"
