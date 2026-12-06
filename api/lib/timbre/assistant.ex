@@ -32,6 +32,8 @@ defmodule Timbre.Assistant do
   }
   @order [:filter, :echo, :normalize]
 
+  @start %{taken: %{}, refused: [], turns: 0, prompt_tokens: 0, completion_tokens: 0}
+
   @system """
   You choose audio effects for a voice recording. The user describes the \
   sound they want. Call the tools that achieve it, with parameters that fit \
@@ -64,13 +66,37 @@ defmodule Timbre.Assistant do
   was unusable; `{:error, {:provider, message}}` means a model call failed.
   """
   def suggest_effects(%Recording{} = recording, instruction) do
-    with {:ok, instruction} <- check_instruction(instruction) do
-      messages = [
-        %{role: "system", content: @system},
-        %{role: "user", content: user_message(instruction, recording)}
-      ]
+    {result, _usage} = run(recording, instruction)
+    result
+  end
 
-      loop(messages, %{taken: %{}, refused: []}, 1)
+  @doc """
+  `suggest_effects/2` together with what the run cost: model turns, tokens
+  in and out, and wall-clock time. The cost is reported for failed runs too,
+  since a run that fails on its third turn still spent two. It is `nil` when
+  the instruction was rejected before any model call.
+  """
+  def run(%Recording{} = recording, instruction) do
+    case check_instruction(instruction) do
+      {:ok, instruction} ->
+        messages = [
+          %{role: "system", content: @system},
+          %{role: "user", content: user_message(instruction, recording)}
+        ]
+
+        started = System.monotonic_time(:millisecond)
+        {result, state} = loop(messages, @start, 1)
+
+        {result,
+         %{
+           turns: state.turns,
+           prompt_tokens: state.prompt_tokens,
+           completion_tokens: state.completion_tokens,
+           duration_ms: System.monotonic_time(:millisecond) - started
+         }}
+
+      error ->
+        {error, nil}
     end
   end
 
@@ -100,20 +126,33 @@ defmodule Timbre.Assistant do
   defp loop(messages, state, turn) do
     case provider().next_turn(messages) do
       {:error, reason} ->
-        {:error, {:provider, reason}}
+        {{:error, {:provider, reason}}, state}
 
-      {:ok, %{calls: [], note: note}} ->
-        {:ok, plan(state, note)}
+      {:ok, %{calls: [], note: note} = reply} ->
+        state = count(state, reply)
+        {{:ok, plan(state, note)}, state}
 
-      {:ok, %{calls: calls, note: note}} ->
-        {results, state} = Enum.map_reduce(calls, state, &apply_call/2)
+      {:ok, %{calls: calls, note: note} = reply} ->
+        {results, state} = Enum.map_reduce(calls, count(state, reply), &apply_call/2)
 
         if turn >= @max_turns do
-          {:ok, plan(state, nil)}
+          {{:ok, plan(state, nil)}, state}
         else
           loop(messages ++ [assistant_message(calls, note) | results], state, turn + 1)
         end
     end
+  end
+
+  # A provider that reports no token counts still has its turns counted.
+  defp count(state, reply) do
+    usage = Map.get(reply, :usage) || %{}
+
+    %{
+      state
+      | turns: state.turns + 1,
+        prompt_tokens: state.prompt_tokens + Map.get(usage, :prompt_tokens, 0),
+        completion_tokens: state.completion_tokens + Map.get(usage, :completion_tokens, 0)
+    }
   end
 
   # Check one call, record the outcome, and phrase it as the tool's result.

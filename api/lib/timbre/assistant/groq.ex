@@ -14,6 +14,9 @@ defmodule Timbre.Assistant.Groq do
   def configured?, do: Groq.configured?()
 
   @impl true
+  def model, do: @model
+
+  @impl true
   def next_turn(messages) do
     body = %{
       model: @model,
@@ -24,8 +27,10 @@ defmodule Timbre.Assistant.Groq do
     }
 
     case Req.post(Groq.req(), url: "/chat/completions", json: body) do
-      {:ok, %{status: 200, body: %{"choices" => [%{"message" => message} | _]}}} ->
-        parse_message(message)
+      {:ok, %{status: 200, body: %{"choices" => [%{"message" => message} | _]} = body}} ->
+        with {:ok, turn} <- parse_message(message) do
+          {:ok, Map.put(turn, :usage, parse_usage(body["usage"]))}
+        end
 
       other ->
         {:error, Groq.describe(other)}
@@ -61,6 +66,13 @@ defmodule Timbre.Assistant.Groq do
       error -> error
     end
   end
+
+  @doc "The token counts from a response's `usage` object, or nil without one."
+  def parse_usage(%{"prompt_tokens" => prompt, "completion_tokens" => completion})
+      when is_integer(prompt) and is_integer(completion),
+      do: %{prompt_tokens: prompt, completion_tokens: completion}
+
+  def parse_usage(_), do: nil
 
   defp note(text) when is_binary(text) do
     case String.trim(text) do

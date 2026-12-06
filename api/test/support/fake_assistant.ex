@@ -10,6 +10,9 @@ defmodule Timbre.Assistant.FakeProvider do
   def configured?, do: true
 
   @impl true
+  def model, do: "fake-model"
+
+  @impl true
   def next_turn(messages) do
     request = Enum.find(messages, &(&1.role == "user")).content
     turn = Enum.count(messages, &(&1.role == "assistant"))
@@ -78,13 +81,16 @@ defmodule Timbre.Assistant.FakeProvider do
     end
   end
 
-  defp say(text), do: {:ok, %{calls: [], note: text}}
+  # Every turn costs the same, so a run's totals are its turns times these.
+  @usage %{prompt_tokens: 100, completion_tokens: 10}
+
+  defp say(text), do: {:ok, %{calls: [], note: text, usage: @usage}}
 
   defp calls(list, turn) do
     calls =
       for {{name, arguments}, i} <- Enum.with_index(list),
           do: %{id: "call_#{turn}_#{i}", name: name, arguments: arguments}
 
-    {:ok, %{calls: calls, note: nil}}
+    {:ok, %{calls: calls, note: nil, usage: @usage}}
   end
 end

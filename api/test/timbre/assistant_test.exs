@@ -110,4 +110,27 @@ defmodule Timbre.AssistantTest do
                {:error, {:provider, "provider returned 500: internal error"}}
     end
   end
+
+  describe "run/2" do
+    test "reports turns, tokens and time alongside the plan", %{recording: rec} do
+      assert {{:ok, %{steps: [_, _, _]}}, usage} = Assistant.run(rec, "less hiss, a little echo")
+
+      assert %{turns: 4, prompt_tokens: 400, completion_tokens: 40} = usage
+      assert usage.duration_ms >= 0
+    end
+
+    test "reports what a failed run spent before it failed", %{recording: rec} do
+      assert {{:error, {:provider, _}}, %{turns: 1, prompt_tokens: 100}} =
+               Assistant.run(rec, "fails midway")
+    end
+
+    test "counts every turn of a run that hit the cap", %{recording: rec} do
+      assert {{:ok, _}, %{turns: 8}} = Assistant.run(rec, "never stops")
+    end
+
+    test "has no cost when the instruction is rejected", %{recording: rec} do
+      assert Assistant.run(rec, "  ") ==
+               {{:error, {:invalid, "describe the sound you want"}}, nil}
+    end
+  end
 end

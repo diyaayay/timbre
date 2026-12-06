@@ -58,4 +58,20 @@ defmodule Timbre.Assistant.GroqTest do
                {:error, "the model returned a malformed tool call"}
     end
   end
+
+  describe "parse_usage/1" do
+    test "reads the token counts" do
+      assert Groq.parse_usage(%{
+               "prompt_tokens" => 812,
+               "completion_tokens" => 41,
+               "total_tokens" => 853
+             }) == %{prompt_tokens: 812, completion_tokens: 41}
+    end
+
+    test "is nil when the counts are missing or not numbers" do
+      assert Groq.parse_usage(nil) == nil
+      assert Groq.parse_usage(%{"prompt_tokens" => 812}) == nil
+      assert Groq.parse_usage(%{"prompt_tokens" => "many", "completion_tokens" => 1}) == nil
+    end
+  end
 end
