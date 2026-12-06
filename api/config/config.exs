@@ -20,7 +20,7 @@ config :timbre, Timbre.Assistant, provider: Timbre.Assistant.Groq
 # Limits on the endpoints that call a model, as {requests, window in ms}.
 # The provider's free tier allows about 1,000 requests a day; a suggestion
 # takes two or three of them and a transcription two.
-config :timbre, TimbreWeb.Plugs.RateLimit,
+config :timbre, Timbre.RateLimit,
   suggest: [per_client: {5, :timer.minutes(1)}, total: {200, :timer.hours(24)}],
   transcribe: [per_client: {3, :timer.minutes(1)}, total: {100, :timer.hours(24)}]
 

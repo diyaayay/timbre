@@ -19,6 +19,30 @@ defmodule Timbre.RateLimit do
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
   @doc """
+  Count one request against a configured bucket, for one client.
+
+  Each bucket has two limits, set in config: one per client, so a single
+  caller cannot take every slot, and one for the whole server, so the day's
+  quota cannot be spent whatever the clients look like. The client's limit
+  is checked first, so a client that is already over its own does not also
+  use up the shared one.
+  """
+  def check(bucket, client) do
+    limits = Application.fetch_env!(:timbre, __MODULE__) |> Keyword.fetch!(bucket)
+    {client_limit, client_window} = Keyword.fetch!(limits, :per_client)
+    {total_limit, total_window} = Keyword.fetch!(limits, :total)
+
+    with :ok <- hit({bucket, client}, client_limit, client_window) do
+      hit({bucket, :total}, total_limit, total_window)
+    end
+  end
+
+  @doc "How long a refused caller has to wait, in words."
+  def wait(seconds) when seconds < 90, do: "#{seconds} seconds"
+  def wait(seconds) when seconds < 5400, do: "#{round(seconds / 60)} minutes"
+  def wait(seconds), do: "#{round(seconds / 3600)} hours"
+
+  @doc """
   Count one hit against `key`. Returns `:ok` while the key is within `limit`
   for the current window, otherwise `{:error, seconds}` with the time until
   the window ends.

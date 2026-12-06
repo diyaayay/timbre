@@ -10,9 +10,9 @@ defmodule TimbreWeb.Plugs.RateLimitTest do
   @hour 3_600_000
 
   defp limit(bucket, limits) do
-    original = Application.fetch_env!(:timbre, RateLimit)
-    Application.put_env(:timbre, RateLimit, Keyword.put(original, bucket, limits))
-    on_exit(fn -> Application.put_env(:timbre, RateLimit, original) end)
+    original = Application.fetch_env!(:timbre, Timbre.RateLimit)
+    Application.put_env(:timbre, Timbre.RateLimit, Keyword.put(original, bucket, limits))
+    on_exit(fn -> Application.put_env(:timbre, Timbre.RateLimit, original) end)
   end
 
   # A fresh address per test: counts outlive a test, addresses need not.

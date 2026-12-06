@@ -61,4 +61,51 @@ defmodule Timbre.RateLimitTest do
     RateLimit.sweep(now + 60_000)
     assert :ets.match_object(RateLimit, {{key, :_}, :_, :_}) == []
   end
+
+  describe "check/2" do
+    setup do
+      original = Application.fetch_env!(:timbre, RateLimit)
+      on_exit(fn -> Application.put_env(:timbre, RateLimit, original) end)
+
+      # Hour-long windows, so a test cannot straddle the end of one.
+      limit = fn bucket, per_client, total ->
+        limits = [per_client: {per_client, 3_600_000}, total: {total, 3_600_000}]
+        Application.put_env(:timbre, RateLimit, Keyword.put(original, bucket, limits))
+        bucket
+      end
+
+      {:ok, limit: limit}
+    end
+
+    test "limits each client on its own", %{limit: limit} do
+      bucket = limit.(:"bucket_#{System.unique_integer([:positive])}", 1, 100)
+
+      assert RateLimit.check(bucket, "a") == :ok
+      assert {:error, seconds} = RateLimit.check(bucket, "a")
+      assert seconds in 1..3600
+      assert RateLimit.check(bucket, "b") == :ok
+    end
+
+    test "limits all clients together", %{limit: limit} do
+      bucket = limit.(:"bucket_#{System.unique_integer([:positive])}", 100, 2)
+
+      assert RateLimit.check(bucket, "a") == :ok
+      assert RateLimit.check(bucket, "b") == :ok
+      assert {:error, _} = RateLimit.check(bucket, "c")
+    end
+
+    test "a client over its own limit does not use up the shared one", %{limit: limit} do
+      bucket = limit.(:"bucket_#{System.unique_integer([:positive])}", 1, 2)
+
+      assert RateLimit.check(bucket, "a") == :ok
+      for _ <- 1..5, do: assert({:error, _} = RateLimit.check(bucket, "a"))
+      assert RateLimit.check(bucket, "b") == :ok
+    end
+  end
+
+  test "wait/1 words the delay in the unit that fits" do
+    assert RateLimit.wait(41) == "41 seconds"
+    assert RateLimit.wait(600) == "10 minutes"
+    assert RateLimit.wait(13 * 3600) == "13 hours"
+  end
 end
