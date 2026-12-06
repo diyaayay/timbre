@@ -42,6 +42,18 @@ video; the screenshot above shows it.
 > The app audio in the video was captured through OBS from Bluetooth
 > headphones and glitches slightly.
 
+A second, 28 second video shows an agent using the app over MCP:
+[`demo/agent-session.mp4`](demo/agent-session.mp4). The agent finds a
+recording by title, reads its transcript, asks for effect settings in plain
+words, applies them on the server and saves the result as a new recording.
+
+[![An agent session: four tool calls and the agent's summary](demo/agent-session.png)](demo/agent-session.mp4)
+
+The session is a real run against a local server on 7 December 2026, drawn
+from its recorded events rather than captured from a terminal. The request,
+the tool calls and their arguments are as they happened; each tool result
+is shortened to one line, and the wait before the first call is trimmed.
+
 ## What it does
 
 - **Record.** An AudioWorklet captures the microphone as raw PCM at 48 kHz
@@ -196,6 +208,8 @@ Timbre is also a [Model Context Protocol](https://modelcontextprotocol.io)
 server, so an agent can work with the recordings without the web app. It
 is served at `/mcp` by the same Phoenix app, written against the
 specification directly rather than through an SDK.
+
+A short video of an agent session is in the [demo](#demo) section.
 
 | Tool | What it does |
 |---|---|
