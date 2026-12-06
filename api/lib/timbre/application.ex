@@ -18,6 +18,8 @@ defmodule Timbre.Application do
       {DynamicSupervisor, name: Timbre.Sessions.Supervisor, strategy: :one_for_one},
       # Background jobs that must not take a request down with them.
       {Task.Supervisor, name: Timbre.TaskSupervisor},
+      # Owns the counters table; must be up before the endpoint takes requests.
+      Timbre.RateLimit,
       # Start to serve requests, typically the last entry
       TimbreWeb.Endpoint
     ]
