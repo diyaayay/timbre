@@ -59,6 +59,15 @@ video; the screenshot above shows it.
   Apply, and compare original and processed side by side, with waveforms.
   Save the result as a new recording. All DSP runs in Rust via WASM; the
   original is never modified.
+- **Describe the sound.** In the effects panel, type what you want, for
+  example "cut the hiss and add a light echo". The API offers the four
+  effects to a chat model as function tools and runs a tool loop: each call
+  the model makes is checked, and the outcome goes back to it as the tool
+  result until it stops calling tools. Unknown tools are refused,
+  out-of-range values are pulled to the slider limits, and the turns are
+  capped. The resulting plan only sets the controls; nothing is processed
+  until you press Apply. Only the clip's length and sample rate are sent to
+  the model, never the transcript. Needs `GROQ_API_KEY`.
 - **Transcribe.** One action on a saved recording sends the audio to Groq's
   Whisper for a transcript, then to an LLM on Groq for a title and a short
   summary, in a background job the page polls. Needs `GROQ_API_KEY`; without
@@ -120,7 +129,10 @@ an impulse and asserts repeats at the expected samples and levels; the filter
 test asserts a sine at the cutoff comes out 3 dB down, which checks the
 coefficients and not just the direction. Elixir tests cover the WAV header
 parser, the recordings context including title uniqueness, and every API
-route through the real multipart path.
+route through the real multipart path. The effect suggestions are tested
+against a scripted fake model: calls out of order, conflicting filters,
+malformed arguments, a call it corrects after an error, and a model that
+never stops calling tools.
 
 ## API
 
@@ -131,6 +143,7 @@ route through the real multipart path.
 | `GET` | `/api/recordings/:id` | one recording's metadata |
 | `GET` | `/api/recordings/:id/audio` | the WAV bytes, served inline |
 | `POST` | `/api/recordings/:id/transcribe` | start transcript + summary; 202, or 503 if not configured |
+| `POST` | `/api/recordings/:id/effects/suggest` | JSON `instruction`; returns effect steps for the controls; 503 if not configured |
 | `DELETE` | `/api/recordings/:id` | remove it |
 | `POST` | `/api/sessions` | create a session; returns its slug |
 | `GET` | `/api/sessions/:slug` | session status and the mixed recording id |
