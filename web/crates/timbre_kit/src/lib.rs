@@ -1,10 +1,12 @@
-//! timbre_kit — the client-side Rust that compiles to WebAssembly.
+//! timbre_kit: the audio code, written once and built twice.
 //!
-//! The browser captures audio, hands the raw PCM samples to Rust, and Rust does
-//! the DSP before the samples go back out. `rms_level` is a minimal example of
-//! that seam; build the real work (anonymization / modulation / mixing) here.
+//! Compiled to WebAssembly, the browser hands it raw PCM samples and gets
+//! samples back. Compiled natively as the `timbre-fx` binary, the server
+//! runs the same effects on a stored recording. Every effect is a pure
+//! function over samples, so both builds share the code and the tests.
 
 mod biquad;
+mod chain;
 mod echo;
 mod normalize;
 mod wav;
@@ -13,10 +15,11 @@ mod wav_decode;
 use wasm_bindgen::prelude::*;
 
 pub use biquad::{highpass, lowpass};
+pub use chain::{process_wav, Chain, Echo, Filter};
 pub use echo::echo;
 pub use normalize::normalize;
 pub use wav::{encode_wav, to_pcm16};
-pub use wav_decode::{decode_wav, DecodedWav};
+pub use wav_decode::{decode_wav, parse_wav, DecodedWav};
 
 /// Root-mean-square level of a block of `f32` PCM samples (each in -1.0..=1.0).
 ///

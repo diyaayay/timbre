@@ -31,7 +31,7 @@ impl DecodedWav {
 /// Decode a 16-bit mono PCM WAV. Throws in JavaScript on any other format.
 #[wasm_bindgen]
 pub fn decode_wav(bytes: &[u8]) -> Result<DecodedWav, JsError> {
-    parse(bytes)
+    parse_wav(bytes)
         .map(|(samples, sample_rate)| DecodedWav {
             samples,
             sample_rate,
@@ -46,7 +46,10 @@ struct Fmt {
     bits: u16,
 }
 
-fn parse(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
+/// The decoder itself: samples in -1.0..=1.0 and the sample rate, or why the
+/// bytes are not a 16-bit mono PCM WAV. Callers outside the browser use this
+/// directly, since the JavaScript error type only exists in WebAssembly.
+pub fn parse_wav(bytes: &[u8]) -> Result<(Vec<f32>, u32), String> {
     if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
         return Err("not a RIFF/WAVE file".into());
     }
@@ -119,7 +122,7 @@ mod tests {
     #[test]
     fn round_trips_the_encoder_output() {
         let input = [0.0, 0.5, -0.5, 1.0, -1.0, 0.25];
-        let (out, rate) = parse(&encode_wav(&input, 44_100)).unwrap();
+        let (out, rate) = parse_wav(&encode_wav(&input, 44_100)).unwrap();
         assert_eq!(rate, 44_100);
         assert_eq!(out.len(), input.len());
         for (a, b) in out.iter().zip(input) {
@@ -129,7 +132,7 @@ mod tests {
 
     #[test]
     fn full_scale_is_exactly_one() {
-        let (out, _) = parse(&encode_wav(&[1.0, -1.0], 8_000)).unwrap();
+        let (out, _) = parse_wav(&encode_wav(&[1.0, -1.0], 8_000)).unwrap();
         assert_eq!(out, [1.0, -1.0]);
     }
 
@@ -142,29 +145,29 @@ mod tests {
         spliced.extend_from_slice(&4u32.to_le_bytes());
         spliced.extend_from_slice(b"INFO");
         spliced.extend_from_slice(data_chunk);
-        let (out, _) = parse(&spliced).unwrap();
+        let (out, _) = parse_wav(&spliced).unwrap();
         assert_eq!(out.len(), 4);
     }
 
     #[test]
     fn truncated_data_yields_what_is_present() {
         let wav = encode_wav(&[0.1; 100], 48_000);
-        let (out, _) = parse(&wav[..44 + 40]).unwrap();
+        let (out, _) = parse_wav(&wav[..44 + 40]).unwrap();
         assert_eq!(out.len(), 20);
     }
 
     #[test]
     fn rejects_other_formats_and_garbage() {
-        assert_eq!(parse(b"hello").unwrap_err(), "not a RIFF/WAVE file");
-        assert_eq!(parse(&[]).unwrap_err(), "not a RIFF/WAVE file");
+        assert_eq!(parse_wav(b"hello").unwrap_err(), "not a RIFF/WAVE file");
+        assert_eq!(parse_wav(&[]).unwrap_err(), "not a RIFF/WAVE file");
 
         // Stereo header: patch the channel count in a valid file.
         let mut stereo = encode_wav(&[0.0; 4], 48_000);
         stereo[22] = 2;
-        assert!(parse(&stereo).unwrap_err().contains("channels=2"));
+        assert!(parse_wav(&stereo).unwrap_err().contains("channels=2"));
 
         // Header only, no data chunk.
         let header_only = &encode_wav(&[0.0; 4], 48_000)[..36];
-        assert_eq!(parse(header_only).unwrap_err(), "missing data chunk");
+        assert_eq!(parse_wav(header_only).unwrap_err(), "missing data chunk");
     }
 }
