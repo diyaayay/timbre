@@ -47,6 +47,10 @@ if config_env() == :prod do
 
   host = System.get_env("PHX_HOST") || "example.com"
 
+  # Where the image installs the native effects command.
+  config :timbre, Timbre.Effects,
+    binary: System.get_env("TIMBRE_FX_PATH") || "/usr/local/bin/timbre-fx"
+
   # SQLite file. Point DATABASE_PATH at a mounted volume in prod so the data
   # survives restarts (e.g. Fly.io / Railway persistent disk).
   config :timbre, Timbre.Repo,

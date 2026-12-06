@@ -17,6 +17,11 @@ config :timbre, Timbre.Transcription, provider: Timbre.Transcription.Groq
 # The model that turns a described sound into effect settings.
 config :timbre, Timbre.Assistant, provider: Timbre.Assistant.Groq
 
+# timbre-fx, the Rust effects built as a native command (`just build-fx`).
+# The release image installs it elsewhere; see config/runtime.exs.
+config :timbre, Timbre.Effects,
+  binary: Path.expand("../../web/crates/timbre_kit/target/release/timbre-fx", __DIR__)
+
 # Limits on the endpoints that call a model, as {requests, window in ms}.
 # The provider's free tier allows about 1,000 requests a day; a suggestion
 # takes two or three of them and a transcription two.
