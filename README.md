@@ -179,6 +179,13 @@ deterministic, so a single run is a reading, not a guarantee.
 Uploads that are not 16-bit mono PCM WAV are rejected with a 422 and the
 reason. The multipart limit is 100 MB, about seventeen minutes of audio.
 
+The two routes that call a model are rate limited, per client and for the
+server as a whole, so one visitor or a script cannot spend the provider's
+daily quota. Over the limit they answer 429 with a `retry-after` header.
+The defaults are five suggestions and three transcriptions a minute per
+client, and 200 and 100 a day in total; they are set in
+`api/config/config.exs`.
+
 ## Deploying
 
 The `Dockerfile` builds the WASM package, the Vite bundle and a Phoenix
